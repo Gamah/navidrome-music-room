@@ -2,7 +2,7 @@
 
 ## Boundaries
 
-The `.ndp` bridge has four Navidrome permissions: `users`, `scheduler`, `http`, and `kvstore`, and implements the scrobbler capability only to forward authorized users' playback reports to the gateway. It receives only explicitly authorized usernames/display names/admin flags, runs a recurring callback, sends to fixed local gateway hosts, and stores a schedule ID plus generation counter. It has no music-folder filesystem permission and no write access.
+The `.ndp` bridge has four Navidrome permissions: `users`, `scheduler`, `http`, and `kvstore`. It receives only explicitly authorized usernames/display names/admin flags, runs a recurring callback, sends to fixed local gateway hosts, and stores a schedule ID plus generation counter. It has no music-folder filesystem permission and no write access.
 
 Navidrome v0.63.2's web application uses React 17, Material UI v4,
 react-admin 3, and Vite; plugin configuration is rendered from JSONForms. The
@@ -110,10 +110,8 @@ Metadata: guests call `/rooms/{id}/guest/subsonic/{method}`, which forwards a fi
 of read-only OpenSubsonic methods as the guest account.
 
 Liveness: every five seconds the gateway checks each inviter. An inviter is live while
-the room plays and either their room client is connected in Together mode or their
-latest external playback report, forwarded by the plugin's scrobbler capability, is
-`starting`/`playing` on a track the room holds. After the room's `guestIdleMinutes`
-without being live, the inviter's guests end.
+the room plays and their room page is connected, in any listening mode. After the
+room's `guestIdleMinutes` without that, the inviter's guests end.
 
 ## Persistence
 

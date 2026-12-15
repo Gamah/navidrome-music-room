@@ -259,18 +259,6 @@ type Guest struct {
 // random 128-bit guest ID, so it never matches a member's username.
 const GuestUsernamePrefix = "guest:"
 
-// PlaybackReport is an external client's playback state as Navidrome's
-// scrobbler capability reports it to the plugin.
-type PlaybackReport struct {
-	Username        string  `json:"username"`
-	TrackID         string  `json:"trackID"`
-	State           string  `json:"state"`
-	PositionMs      int64   `json:"positionMs"`
-	DurationSeconds float64 `json:"durationSeconds"`
-	PlayerID        string  `json:"playerID"`
-	Timestamp       int64   `json:"timestamp"`
-}
-
 type UpdateNotice struct {
 	CurrentVersion string `json:"currentVersion"`
 	LatestVersion  string `json:"latestVersion"`

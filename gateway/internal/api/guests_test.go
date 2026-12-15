@@ -222,6 +222,10 @@ func TestGuestsEndWhenInviterIdleOrRemoved(t *testing.T) {
 	f, room, admin, member := communityFixture(t)
 	roomPath := "/api/v1/rooms/" + room.RoomID
 	f.expectJSON(t, "PATCH", roomPath, admin, map[string]any{"guestsEnabled": true, "guestIdleMinutes": 1}, 200, nil)
+	// The inviter opens the room before it plays, so the presence their page
+	// reports is "paused"; following the room keeps their guests regardless.
+	connection := f.connectWebSocket(t, room.RoomID, member)
+	_ = connection.WriteJSON(map[string]any{"type": "presence", "listeningMode": "together", "listeningStatus": "paused"})
 	invite := guestInvite(t, f, room.RoomID, member)
 	guest := redeemGuest(t, f, room.RoomID, invite.Invite, "", 200)
 	f.expectJSON(t, "POST", roomPath+"/queue/tracks", member, map[string]any{"track": map[string]any{"id": "track-e2e", "musicFolderID": 1}}, 201, nil)
@@ -231,28 +235,33 @@ func TestGuestsEndWhenInviterIdleOrRemoved(t *testing.T) {
 		f.api.guests.rooms[room.RoomID].lastLive["member"] = time.Now().Add(-2 * time.Minute)
 		f.api.guests.mu.Unlock()
 	}
+	playback := func(command string) {
+		var current domain.PlaybackState
+		f.expectJSON(t, "GET", roomPath+"/snapshot", admin, nil, 200, &struct {
+			Playback *domain.PlaybackState `json:"playback"`
+		}{&current})
+		f.expectJSON(t, "POST", roomPath+"/playback", admin, map[string]any{"command": command, "expectedRevision": current.Revision}, 200, nil)
+	}
 
-	// An external client playing a room track keeps the guest alive while the
-	// room plays.
-	var playback domain.PlaybackState
-	f.expectJSON(t, "GET", roomPath+"/snapshot", admin, nil, 200, &struct {
-		Playback *domain.PlaybackState `json:"playback"`
-	}{&playback})
-	f.expectJSON(t, "POST", roomPath+"/playback", admin, map[string]any{"command": "play", "expectedRevision": playback.Revision}, 200, nil)
-	f.expectJSON(t, "POST", "/internal/v1/playback-report", f.pairing, map[string]any{
-		"username": "member", "trackID": "track-e2e", "state": "playing", "positionMs": 1000, "durationSeconds": 180,
-	}, 204, nil)
+	playback("play")
 	backdate()
 	f.api.sweepGuests(t.Context())
 	f.expectJSON(t, "GET", roomPath+"/snapshot", guest.SessionToken, nil, 200, nil)
 
-	// Paused past the idle time ends the guest.
-	f.expectJSON(t, "POST", "/internal/v1/playback-report", f.pairing, map[string]any{
-		"username": "member", "trackID": "track-e2e", "state": "paused", "positionMs": 2000, "durationSeconds": 180,
-	}, 204, nil)
+	// A paused room past the idle time ends the guest.
+	playback("pause")
 	backdate()
 	f.api.sweepGuests(t.Context())
 	f.expectJSON(t, "GET", roomPath+"/snapshot", guest.SessionToken, nil, 401, nil)
+
+	// So does an inviter who left the room page while it plays.
+	playback("play")
+	second := redeemGuest(t, f, room.RoomID, invite.Invite, "", 200)
+	_ = connection.Close()
+	waitFor(t, "inviter offline", func() bool { return !f.api.hub.OnlineUsers(room.RoomID)["member"] })
+	backdate()
+	f.api.sweepGuests(t.Context())
+	f.expectJSON(t, "GET", roomPath+"/snapshot", second.SessionToken, nil, 401, nil)
 
 	// Removing the inviter ends their guests at once.
 	another := redeemGuest(t, f, room.RoomID, invite.Invite, "", 200)

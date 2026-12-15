@@ -406,7 +406,9 @@ export const useRoomStore = defineStore('room', () => {
     if (!isGuest.value || !(cause instanceof GatewayError) || (cause.status !== 401 && cause.status !== 403)) return false
     storeGuestSession(null)
     disconnect()
-    fail(cause, 'guest_ended')
+    // Only the gateway's own verdict reads as an ended visit; any other refusal
+    // keeps its own message.
+    fail(cause, cause.status === 401 || cause.code === 'guest_ended' ? 'guest_ended' : cause.code)
     return true
   }
 

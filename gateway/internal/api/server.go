@@ -120,7 +120,6 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("DELETE /api/v1/rooms/{room_id}/guests/{guest_id}", s.removeGuest)
 	s.mux.HandleFunc("GET /api/v1/rooms/{room_id}/guest/media", s.guestMedia)
 	s.mux.HandleFunc("GET /api/v1/rooms/{room_id}/guest/subsonic/{method}", s.guestMetadata)
-	s.mux.HandleFunc("POST /internal/v1/playback-report", s.pluginPlaybackReport)
 	s.mux.HandleFunc("GET /api/v1/rooms/{room_id}/members", s.listMembers)
 	s.mux.HandleFunc("PUT /api/v1/rooms/{room_id}/presence", s.updatePresence)
 	s.mux.HandleFunc("DELETE /api/v1/rooms/{room_id}/members/{username}", s.removeMember)

@@ -1267,37 +1267,6 @@ paths:
               schema:
                 type: string
                 const: no-store
-  /internal/v1/playback-report:
-    servers:
-      - url: https://music.example.test/music-room
-    post:
-      operationId: postPlaybackReport
-      tags: [Guests]
-      summary: Forward an external client's playback state
-      description: |
-        Sent by the plugin's scrobbler capability for authorized users. A member counts as playing
-        the room while the room plays and their latest report is `starting` or `playing` on a track
-        the room holds; this keeps their guests alive.
-      security: [{ pluginPairing: [] }]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [username, trackID, state]
-              properties:
-                username: { type: string }
-                trackID: { type: string }
-                state: { type: string, enum: [starting, playing, paused, stopped, expired] }
-                positionMs: { type: integer }
-                durationSeconds: { type: number }
-                playerID: { type: string }
-                timestamp: { type: integer }
-      responses:
-        '204': { description: Report accepted }
-        '400': { $ref: '#/components/responses/Error' }
-        '401': { $ref: '#/components/responses/Error' }
   /internal/v1/plugin-sync:
     servers:
       - url: https://music.example.test/music-room
@@ -1460,7 +1429,7 @@ components:
         preloadNextTrack: { type: boolean }
         allowMemberSkip: { type: boolean }
         guestsEnabled: { type: boolean }
-        guestIdleMinutes: { type: integer, description: Minutes a member's guests outlive the member's last playback of the room. }
+        guestIdleMinutes: { type: integer, description: Minutes a member's guests stay once the room stops playing or the member leaves it. }
         capabilities: { $ref: '#/components/schemas/Capabilities' }
         onlineCount: { type: integer, minimum: 0 }
         createdAt: { type: string, format: date-time }

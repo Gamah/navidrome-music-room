@@ -194,14 +194,12 @@ The gateway and Navidrome should share one public origin (`/` and `/music-room/`
 
 ### Optional: guests
 
-Guests listen without a Navidrome account. Each guest is bound to the member who invited them, streams the room through a Navidrome share, and leaves when that member stops playing the room. To allow them:
+Guests listen without a Navidrome account. Each guest is bound to the member who invited them, streams the room through a Navidrome share, and leaves when the room stops playing or that member leaves it. To allow them:
 
 1. Turn on Navidrome sharing (`EnableSharing = true`, or `ND_ENABLESHARING=true`) and restart Navidrome.
 2. Create a Navidrome user for guests. It must **not** be an administrator, must **not** be selected in the plugin's user list, and should have no scrobbling services linked. Give it access to the libraries guests may hear.
 3. Set `MUSIC_ROOM_GUEST_USERNAME` and `MUSIC_ROOM_GUEST_PASSWORD` for the gateway (in `.env` for Compose, or `gateway.env` for systemd; keep that file private) and restart the gateway.
-4. In a room's settings, enable **Allow members to invite guests** and choose how many minutes guests outlive their inviter's playback (1–20, default 10).
-
-The plugin registers Navidrome's scrobbler capability only to forward playback state: a member listening in another client (the Navidrome web player, or any app that reports playback) on a track the room holds keeps their guests in the room. Nothing is scrobbled.
+4. In a room's settings, enable **Allow members to invite guests** and choose how many minutes guests stay after the room stops playing or their inviter leaves it (1–20, default 10).
 
 ## Use the room
 
@@ -242,7 +240,7 @@ With guests allowed, any member can open **Share → Invite guests** to make a g
 
 A guest leaves when:
 
-- their inviter has not been playing the room for the room's idle time: their room page is not in Together mode while the room plays, and no other client reports playing a track the room holds. A paused room counts as idle for everyone;
+- the room has not been playing with their inviter in it for the room's idle time: the inviter's room page is closed, or the room is paused or out of songs;
 - the inviter, the room owner or an administrator removes them, or the inviter revokes the link they came through;
 - the inviter leaves the room, is removed, or loses plugin authorization;
 - the owner or an administrator uses **Remove all guests** in room settings, which also revokes every guest link;

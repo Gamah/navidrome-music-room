@@ -22,7 +22,6 @@ const (
 	guestPlaylistLimit = 200
 	// A playing report with no follow-up stays valid this long past the
 	// track's expected end, in case Navidrome's "expired" report is lost.
-	externalReportGrace = 2 * time.Minute
 )
 
 type guestEntry struct {
@@ -37,26 +36,20 @@ type roomGuestState struct {
 	lastLive   map[string]time.Time // inviter (lower case) -> last time live
 }
 
-type receivedReport struct {
-	report   domain.PlaybackReport
-	received time.Time
-}
-
 // guestRegistry holds every live guest. Nothing about guests is persisted: a
 // gateway restart ends them all.
 type guestRegistry struct {
-	mu      sync.Mutex
-	guests  map[string]*guestEntry
-	rooms   map[string]*roomGuestState
-	reports map[string]receivedReport
-	dirty   map[string]bool
-	poke    chan struct{}
+	mu     sync.Mutex
+	guests map[string]*guestEntry
+	rooms  map[string]*roomGuestState
+	dirty  map[string]bool
+	poke   chan struct{}
 }
 
 func newGuestRegistry() *guestRegistry {
 	return &guestRegistry{
 		guests: map[string]*guestEntry{}, rooms: map[string]*roomGuestState{},
-		reports: map[string]receivedReport{}, dirty: map[string]bool{}, poke: make(chan struct{}, 1),
+		dirty: map[string]bool{}, poke: make(chan struct{}, 1),
 	}
 }
 
@@ -504,29 +497,6 @@ func (s *Server) guestMetadata(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write([]byte("}"))
 }
 
-// pluginPlaybackReport receives an external client's playback state for an
-// authorized member, forwarded by the plugin's scrobbler capability.
-func (s *Server) pluginPlaybackReport(w http.ResponseWriter, r *http.Request) {
-	if !s.pluginAuthorized(r) {
-		writeError(w, domain.NewError(401, "plugin_unauthorized", "Plugin pairing token is invalid"))
-		return
-	}
-	var report domain.PlaybackReport
-	if err := decodeJSON(w, r, &report); err != nil {
-		writeError(w, err)
-		return
-	}
-	username := strings.ToLower(strings.TrimSpace(report.Username))
-	if username == "" || report.TrackID == "" {
-		writeError(w, domain.NewError(400, "playback_report_invalid", "Username and track are required"))
-		return
-	}
-	s.guests.mu.Lock()
-	s.guests.reports[username] = receivedReport{report: report, received: time.Now()}
-	s.guests.mu.Unlock()
-	w.WriteHeader(http.StatusNoContent)
-}
-
 // roomTrackIDs returns the tracks the room's guest playlist holds: one
 // previous track, the current track, and the pending queue in play order.
 func (s *Server) roomTrackIDs(ctx context.Context, roomID string) ([]string, domain.PlaybackState, error) {
@@ -725,12 +695,11 @@ func (s *Server) sweepGuests(ctx context.Context) {
 			s.endGuestsWhere(ctx, "room_unavailable", func(guest domain.Guest) bool { return guest.RoomID == roomID })
 			continue
 		}
-		ids, playback, err := s.roomTrackIDs(ctx, roomID)
+		playback, err := s.store.Playback(ctx, roomID)
 		if err != nil {
 			s.logger.Warn("guest liveness check failed", "room_id", roomID, "error", err)
 			continue
 		}
-		listening := s.hub.ListeningStates(roomID)
 		online := s.hub.OnlineUsers(roomID)
 		for inviter := range inviters {
 			if _, err := s.eligibleInviter(ctx, roomID, inviter); err != nil {
@@ -741,7 +710,7 @@ func (s *Server) sweepGuests(ctx context.Context) {
 				continue
 			}
 			key := strings.ToLower(inviter)
-			live := s.inviterLive(inviter, playback, ids, online, listening)
+			live := inviterLive(inviter, playback, online)
 			s.guests.mu.Lock()
 			state := s.guests.rooms[roomID]
 			idle := false
@@ -761,37 +730,19 @@ func (s *Server) sweepGuests(ctx context.Context) {
 	}
 }
 
-// inviterLive reports whether the inviter is playing the room: their room
-// client is connected in Together mode while the room plays, or an external
-// client reports playing a track the room holds. A paused room is idle for
-// everyone.
-func (s *Server) inviterLive(inviter string, playback domain.PlaybackState, roomTracks []string, online map[string]bool, listening map[string]domain.MemberListeningState) bool {
+// inviterLive reports whether the room is playing with the inviter in it:
+// their room page is connected, in any listening mode. A paused or empty room
+// is idle for everyone.
+func inviterLive(inviter string, playback domain.PlaybackState, online map[string]bool) bool {
 	if playback.Status != domain.PlaybackPlaying {
 		return false
 	}
 	for username := range online {
-		if !domain.EqualUsername(username, inviter) {
-			continue
-		}
-		state, ok := listening[strings.ToLower(inviter)]
-		if !ok || (state.Mode == "together" && state.Status != domain.PlaybackPaused) {
+		if domain.EqualUsername(username, inviter) {
 			return true
 		}
 	}
-	s.guests.mu.Lock()
-	received, ok := s.guests.reports[strings.ToLower(inviter)]
-	s.guests.mu.Unlock()
-	if !ok || (received.report.State != "playing" && received.report.State != "starting") {
-		return false
-	}
-	remaining := 15 * time.Minute
-	if received.report.DurationSeconds > 0 {
-		remaining = time.Duration(received.report.DurationSeconds*float64(time.Second)) - time.Duration(received.report.PositionMs)*time.Millisecond
-	}
-	if time.Since(received.received) > remaining+externalReportGrace {
-		return false
-	}
-	return slices.Contains(roomTracks, received.report.TrackID)
+	return false
 }
 
 func (s *Server) broadcastPresence(r *http.Request, roomID string) {
