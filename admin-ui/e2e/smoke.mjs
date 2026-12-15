@@ -42,7 +42,7 @@ async function fixture({ credentials = true, admin = true, managed = true } = {}
   const pageErrors = []
   page.on('pageerror', (error) => pageErrors.push(error.message))
   const updateStatus = () => ({
-    managedByLauncher: managed, repository: 'mythezone/navidrome-music-room',
+    managedByLauncher: managed, repository: 'Gamah/navidrome-music-room',
     status: { currentVersion: state.version, channel: 'stable', latestVersion: 'v1.2.0', updateAvailable: state.version !== '1.2.0', releaseNotes: 'Release notes <img src=x onerror=alert(1)>', releaseURL: 'https://github.com/mythezone/navidrome-music-room/releases/tag/v1.2.0', releasePublishedAt: '2026-11-18T12:00:00Z', rollbackAvailable: state.version === '1.2.0', rollbackVersion: 'v1.1.0' },
   })
   await page.route('**/*', async (route) => {
@@ -221,7 +221,7 @@ try {
   await manual.page.goto(`${origin}/music-room/admin/`)
   await manual.page.getByText('docker compose pull && docker compose up -d', { exact: true }).waitFor()
   assert.equal(await manual.page.getByRole('button', { name: 'Upgrade now', exact: true }).count(), 0)
-  assert.match(await manual.page.getByRole('link', { name: 'View GitHub release' }).first().getAttribute('href'), /github.com\/mythezone\/navidrome-music-room\/releases/)
+  assert.match(await manual.page.getByRole('link', { name: 'View GitHub release' }).first().getAttribute('href'), /github.com\/Gamah\/navidrome-music-room\/releases/)
   assert.deepEqual(manual.pageErrors, [])
   await manual.context.close()
 

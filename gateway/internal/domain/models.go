@@ -10,6 +10,11 @@ const (
 	PlaybackPlaying = "playing"
 	PlaybackPaused  = "paused"
 
+	InviteMember = "member"
+	InviteGuest  = "guest"
+
+	RoleGuest = "guest"
+
 	QueueFIFO       = "fifo"
 	QueueFairRandom = "fair_random"
 )
@@ -28,8 +33,11 @@ type AuthProof struct {
 }
 
 type Session struct {
-	ID         string
-	User       User
+	ID   string
+	User User
+	// Guest is set for an anonymous guest session; User then carries the
+	// guest's synthetic username and the library scope it may search.
+	Guest      *Guest
 	Proof      AuthProof
 	Generation int64
 	CreatedAt  time.Time
@@ -73,6 +81,8 @@ type Room struct {
 	PlaybackMode     string           `json:"playbackMode"`
 	MusicFolderIDs   []int            `json:"musicFolderIDs"`
 	PreloadNextTrack bool             `json:"preloadNextTrack"`
+	GuestsEnabled    bool             `json:"guestsEnabled"`
+	GuestIdleMinutes int              `json:"guestIdleMinutes"`
 	Capabilities     RoomCapabilities `json:"capabilities"`
 	OnlineCount      int              `json:"onlineCount"`
 	CreatedAt        time.Time        `json:"createdAt"`
@@ -89,6 +99,9 @@ type Member struct {
 	ListeningMode   string             `json:"listeningMode,omitempty"`
 	ListeningStatus string             `json:"listeningStatus,omitempty"`
 	SoloTrack       *NavidromeTrackRef `json:"soloTrack,omitempty"`
+	GuestID         string             `json:"guestID,omitempty"`
+	InvitedBy       string             `json:"invitedBy,omitempty"`
+	InvitedByName   string             `json:"invitedByName,omitempty"`
 	JoinedAt        time.Time          `json:"joinedAt"`
 	LastSeenAt      time.Time          `json:"lastSeenAt"`
 }
@@ -103,6 +116,7 @@ type MemberListeningState struct {
 type Invite struct {
 	InviteID  string     `json:"inviteID"`
 	RoomID    string     `json:"roomID"`
+	Kind      string     `json:"kind"`
 	Label     string     `json:"label"`
 	ExpiresAt time.Time  `json:"expiresAt"`
 	MaxUses   int        `json:"maxUses"`
@@ -225,6 +239,36 @@ type RoomPermissions struct {
 	CanSkip         bool `json:"canSkip"`
 	CanReorderQueue bool `json:"canReorderQueue"`
 	CanFulfillWish  bool `json:"canFulfillWish"`
+}
+
+// Guest is an anonymous room listener bound to the member who invited them.
+// Guests live only in gateway memory.
+type Guest struct {
+	GuestID       string    `json:"guestID"`
+	RoomID        string    `json:"roomID"`
+	InviteID      string    `json:"inviteID"`
+	Username      string    `json:"username"`
+	DisplayName   string    `json:"displayName"`
+	InvitedBy     string    `json:"invitedBy"`
+	InvitedByName string    `json:"invitedByName"`
+	ShareID       string    `json:"-"`
+	CreatedAt     time.Time `json:"createdAt"`
+}
+
+// GuestUsernamePrefix starts every synthetic guest username. The rest is a
+// random 128-bit guest ID, so it never matches a member's username.
+const GuestUsernamePrefix = "guest:"
+
+// PlaybackReport is an external client's playback state as Navidrome's
+// scrobbler capability reports it to the plugin.
+type PlaybackReport struct {
+	Username        string  `json:"username"`
+	TrackID         string  `json:"trackID"`
+	State           string  `json:"state"`
+	PositionMs      int64   `json:"positionMs"`
+	DurationSeconds float64 `json:"durationSeconds"`
+	PlayerID        string  `json:"playerID"`
+	Timestamp       int64   `json:"timestamp"`
 }
 
 type UpdateNotice struct {

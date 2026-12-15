@@ -2,7 +2,7 @@
 
 ## Boundaries
 
-The `.ndp` bridge has four Navidrome permissions: `users`, `scheduler`, `http`, and `kvstore`. It receives only explicitly authorized usernames/display names/admin flags, runs a recurring callback, sends to fixed local gateway hosts, and stores a schedule ID plus generation counter. It has no music-folder filesystem permission and no write access.
+The `.ndp` bridge has four Navidrome permissions: `users`, `scheduler`, `http`, and `kvstore`, and implements the scrobbler capability only to forward authorized users' playback reports to the gateway. It receives only explicitly authorized usernames/display names/admin flags, runs a recurring callback, sends to fixed local gateway hosts, and stores a schedule ID plus generation counter. It has no music-folder filesystem permission and no write access.
 
 Navidrome v0.63.2's web application uses React 17, Material UI v4,
 react-admin 3, and Vite; plugin configuration is rendered from JSONForms. The
@@ -91,6 +91,30 @@ counted once per connected username per room, even with multiple sockets. Ten
 levels combine presence minutes and participation counters; badges and unlock
 times are derived from those counters and supporting history/audit records.
 
+## Guests
+
+Guests are opt-in per room and require a gateway guest account
+(`MUSIC_ROOM_GUEST_USERNAME`/`MUSIC_ROOM_GUEST_PASSWORD`, a non-admin Navidrome user
+outside the plugin allowlist). A guest invitation is an `invites` row of kind `guest`;
+redeeming it creates an in-memory guest bound to the inviting member. Nothing else
+about guests is persisted, and a gateway restart ends them all and deletes the shares
+it finds from an earlier run.
+
+Media: the gateway keeps one playlist per room, owned by the guest account, holding
+the previous track, the current track and the pending queue. Each guest gets a
+Navidrome share of it. Queue and playback broadcasts mark the room for a playlist
+sync; when its tracks change the gateway sends `guest_media`, and guests fetch fresh
+share stream URLs from `/rooms/{id}/guest/media`. Navidrome resolves a playlist share's
+tracks on every stream request, so a track dropped from the playlist stops streaming.
+Metadata: guests call `/rooms/{id}/guest/subsonic/{method}`, which forwards a fixed set
+of read-only OpenSubsonic methods as the guest account.
+
+Liveness: every five seconds the gateway checks each inviter. An inviter is live while
+the room plays and either their room client is connected in Together mode or their
+latest external playback report, forwarded by the plugin's scrobbler capability, is
+`starting`/`playing` on a track the room holds. After the room's `guestIdleMinutes`
+without being live, the inviter's guests end.
+
 ## Persistence
 
 SQLite lives below the plugin folder but does not share Navidrome's schema. WAL, foreign keys, one writer lock for compound mutations, and transactional migrations are enabled. Current tables are:
@@ -109,7 +133,8 @@ SQLite lives below the plugin folder but does not share Navidrome's schema. WAL,
 - `schema_migrations`
 
 Migration v5 adds `rooms.allow_member_skip` (default `1`) and the three community
-tables. Statistics, rankings, levels, and achievements are computed from the
+tables. Migration v6 adds `rooms.guests_enabled` (default `0`),
+`rooms.guest_idle_minutes` (default `10`) and `invites.kind` (`member` or `guest`). Statistics, rankings, levels, and achievements are computed from the
 stored records rather than duplicated in separate tables.
 
 ## Deployment model

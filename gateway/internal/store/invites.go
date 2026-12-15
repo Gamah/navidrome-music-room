@@ -9,16 +9,19 @@ import (
 )
 
 func (s *Store) CreateInvite(ctx context.Context, invite domain.Invite, tokenHash string) (domain.Invite, error) {
+	if invite.Kind == "" {
+		invite.Kind = domain.InviteMember
+	}
 	_, err := s.db.ExecContext(ctx, `
-INSERT INTO invites(invite_id, room_id, token_hash, label, expires_unix_ms, max_uses, use_count, created_by, created_unix_ms)
-VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?)`,
-		invite.InviteID, invite.RoomID, tokenHash, invite.Label, unixMillis(invite.ExpiresAt),
+INSERT INTO invites(invite_id, room_id, kind, token_hash, label, expires_unix_ms, max_uses, use_count, created_by, created_unix_ms)
+VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
+		invite.InviteID, invite.RoomID, invite.Kind, tokenHash, invite.Label, unixMillis(invite.ExpiresAt),
 		invite.MaxUses, invite.CreatedBy, unixMillis(invite.CreatedAt))
 	if err != nil {
 		return domain.Invite{}, err
 	}
 	_ = s.Audit(ctx, invite.CreatedBy, invite.RoomID, "invite.created", map[string]any{
-		"inviteID": invite.InviteID, "expiresAt": invite.ExpiresAt, "maxUses": invite.MaxUses,
+		"inviteID": invite.InviteID, "kind": invite.Kind, "expiresAt": invite.ExpiresAt, "maxUses": invite.MaxUses,
 	})
 	return invite, nil
 }
@@ -28,7 +31,7 @@ func scanInvite(row scanner) (domain.Invite, error) {
 	var expires, created int64
 	var revoked sql.NullInt64
 	err := row.Scan(
-		&invite.InviteID, &invite.RoomID, &invite.Label, &expires, &invite.MaxUses,
+		&invite.InviteID, &invite.RoomID, &invite.Kind, &invite.Label, &expires, &invite.MaxUses,
 		&invite.UseCount, &revoked, &invite.CreatedBy, &created,
 	)
 	if err != nil {
@@ -42,7 +45,7 @@ func scanInvite(row scanner) (domain.Invite, error) {
 
 func (s *Store) ListInvites(ctx context.Context, roomID string) ([]domain.Invite, error) {
 	rows, err := s.db.QueryContext(ctx, `
-SELECT invite_id, room_id, label, expires_unix_ms, max_uses, use_count, revoked_unix_ms, created_by, created_unix_ms
+SELECT invite_id, room_id, kind, label, expires_unix_ms, max_uses, use_count, revoked_unix_ms, created_by, created_unix_ms
 FROM invites WHERE room_id = ? ORDER BY created_unix_ms DESC`, roomID)
 	if err != nil {
 		return nil, err
@@ -57,6 +60,63 @@ FROM invites WHERE room_id = ? ORDER BY created_unix_ms DESC`, roomID)
 		result = append(result, invite)
 	}
 	return result, rows.Err()
+}
+
+func (s *Store) GetInvite(ctx context.Context, roomID, inviteID string) (domain.Invite, error) {
+	invite, err := scanInvite(s.db.QueryRowContext(ctx, `
+SELECT invite_id, room_id, kind, label, expires_unix_ms, max_uses, use_count, revoked_unix_ms, created_by, created_unix_ms
+FROM invites WHERE room_id = ? AND invite_id = ?`, roomID, inviteID))
+	if isNotFound(err) {
+		return domain.Invite{}, domain.NewError(404, "invite_not_found", "Invitation was not found")
+	}
+	return invite, err
+}
+
+// RedeemGuestInvite counts one use of a guest invitation and returns it. The
+// caller creates the guest; nothing about the guest is stored.
+func (s *Store) RedeemGuestInvite(ctx context.Context, roomID, tokenHash string) (domain.Invite, error) {
+	s.writeLock.Lock()
+	defer s.writeLock.Unlock()
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return domain.Invite{}, err
+	}
+	invite, err := scanInvite(tx.QueryRowContext(ctx, `
+SELECT invite_id, room_id, kind, label, expires_unix_ms, max_uses, use_count, revoked_unix_ms, created_by, created_unix_ms
+FROM invites WHERE room_id = ? AND token_hash = ? AND kind = 'guest'`, roomID, tokenHash))
+	if isNotFound(err) {
+		_ = tx.Rollback()
+		return domain.Invite{}, domain.NewError(404, "invite_invalid", "Invitation is invalid")
+	}
+	if err != nil {
+		_ = tx.Rollback()
+		return domain.Invite{}, err
+	}
+	now := time.Now().UTC()
+	switch {
+	case invite.RevokedAt != nil:
+		_ = tx.Rollback()
+		return domain.Invite{}, domain.NewError(410, "invite_revoked", "Invitation has been revoked")
+	case !invite.ExpiresAt.After(now):
+		_ = tx.Rollback()
+		return domain.Invite{}, domain.NewError(410, "invite_expired", "Invitation has expired")
+	case invite.UseCount >= invite.MaxUses:
+		_ = tx.Rollback()
+		return domain.Invite{}, domain.NewError(410, "invite_exhausted", "Invitation has reached its use limit")
+	}
+	if _, err = tx.ExecContext(ctx, "UPDATE invites SET use_count = use_count + 1 WHERE invite_id = ?", invite.InviteID); err != nil {
+		_ = tx.Rollback()
+		return domain.Invite{}, err
+	}
+	if err = insertAuditTx(ctx, tx, invite.CreatedBy, roomID, "guest_invite.redeemed", map[string]string{"inviteID": invite.InviteID}); err != nil {
+		_ = tx.Rollback()
+		return domain.Invite{}, err
+	}
+	if err = tx.Commit(); err != nil {
+		return domain.Invite{}, err
+	}
+	invite.UseCount++
+	return invite, nil
 }
 
 func (s *Store) RevokeInvite(ctx context.Context, roomID, inviteID, actor string) error {
@@ -87,7 +147,7 @@ func (s *Store) RedeemInvite(ctx context.Context, roomID, tokenHash string, user
 	var revoked sql.NullInt64
 	err = tx.QueryRowContext(ctx, `
 SELECT invite_id, expires_unix_ms, max_uses, use_count, revoked_unix_ms
-FROM invites WHERE room_id = ? AND token_hash = ?`, roomID, tokenHash).Scan(
+FROM invites WHERE room_id = ? AND token_hash = ? AND kind = 'member'`, roomID, tokenHash).Scan(
 		&inviteID, &expires, &maxUses, &useCount, &revoked,
 	)
 	if isNotFound(err) {

@@ -9,6 +9,7 @@ import QueuePanel from './components/QueuePanel.vue'
 import RoomHeader from './components/RoomHeader.vue'
 import RoomLobby from './components/RoomLobby.vue'
 import RoomLogin from './components/RoomLogin.vue'
+import GuestJoin from './components/GuestJoin.vue'
 import ShareDialog from './components/ShareDialog.vue'
 import LanguageSelector from './components/LanguageSelector.vue'
 import RoomInfoDialog from './components/RoomInfoDialog.vue'
@@ -32,6 +33,7 @@ const tabs = computed(() => {
     { value: 'history' as const, icon: 'mdi-history' }, { value: 'catalog' as const, icon: 'mdi-magnify' },
     { value: 'favorites' as const, icon: 'mdi-heart-outline' }, { value: 'chat' as const, icon: 'mdi-message-text-outline' },
   ]
+  if (store.isGuest) return all.filter((item) => item.value !== 'favorites')
   return store.soloOnlySession ? all.filter((item) => item.value !== 'chat') : all
 })
 watchEffect(() => {
@@ -80,13 +82,14 @@ onBeforeUnmount(() => {
 
 <template>
   <RoomLogin v-if="store.phase === 'login'" />
+  <GuestJoin v-else-if="store.phase === 'guest'" />
   <RoomLobby v-else-if="store.phase === 'lobby'" />
   <main v-else-if="store.phase === 'error'" class="state-shell">
     <div class="state-card error-state">
       <LanguageSelector />
       <span class="state-icon"><i aria-hidden="true" class="mdi mdi-link-variant-off" /></span>
       <h1>{{ t('unavailable') }}</h1><p>{{ errorText(store.errorCode) }}</p>
-      <div class="toolbar"><button class="secondary-button" @click="store.start">{{ t('retry') }}</button><a class="primary-button" href="/app/">{{ t('backNavidrome') }}</a></div>
+      <div class="toolbar"><button class="secondary-button" @click="store.start">{{ t('retry') }}</button><a v-if="!store.isGuest" class="primary-button" href="/app/">{{ t('backNavidrome') }}</a></div>
     </div>
   </main>
   <main v-else-if="store.phase !== 'ready'" class="state-shell">

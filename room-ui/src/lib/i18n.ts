@@ -248,6 +248,32 @@ error.invite_invalid|This invitation is invalid or expired.|邀请无效或已�
 error.feature_unavailable|This feature requires the updated room server.|此功能需要更新后的房间服务器。|此功能需要更新後的房間伺服器。|この機能にはサーバーの更新が必要です。|Esta función requiere actualizar el servidor.|Cette fonction nécessite un serveur à jour.|Diese Funktion erfordert den aktualisierten Raumserver.
 error.eq_unavailable|This browser cannot enable EQ.|此浏览器无法启用均衡器。|此瀏覽器無法啟用等化器。|このブラウザーでは EQ を有効にできません。|Este navegador no puede activar el EQ.|Ce navigateur ne peut pas activer l’égaliseur.|Dieser Browser kann EQ nicht aktivieren.
 error.request_invalid|Please check the submitted values.|请检查填写的内容。|請檢查填寫的內容。|入力内容を確認してください。|Comprueba los datos introducidos.|Vérifiez les valeurs saisies.|Bitte die Eingaben prüfen.
+guest|Guest|访客|訪客|ゲスト|Invitado|Invité|Gast
+guestOf|Guest of {name}|{name} 的访客|{name} 的訪客|{name} のゲスト|Invitado de {name}|Invité de {name}|Gast von {name}
+guestTitle|Join as a guest|以访客身份加入|以訪客身分加入|ゲストとして参加|Entrar como invitado|Rejoindre en invité|Als Gast beitreten
+guestHint|A member invited you to listen along. No account needed.|有成员邀请你一起听歌，无需账号。|有成員邀請你一起聽歌，無需帳號。|メンバーから招待されました。アカウントは不要です。|Un miembro te invitó a escuchar. No necesitas cuenta.|Un membre vous invite à écouter. Aucun compte requis.|Ein Mitglied hat dich eingeladen. Kein Konto nötig.
+guestName|Your name|你的名字|你的名字|名前|Tu nombre|Votre nom|Dein Name
+guestNameHint|Leave empty for a random name.|留空则随机生成名字。|留空則隨機產生名字。|空欄なら名前を自動で決めます。|Déjalo vacío para un nombre aleatorio.|Laissez vide pour un nom aléatoire.|Leer lassen für einen zufälligen Namen.
+guestJoin|Join|加入|加入|参加|Entrar|Rejoindre|Beitreten
+guestMemberLogin|I have an account|我有账号|我有帳號|アカウントを持っています|Tengo una cuenta|J’ai un compte|Ich habe ein Konto
+inviteGuests|Invite guests|邀请访客|邀請訪客|ゲストを招待|Invitar|Inviter des invités|Gäste einladen
+guestInviteHint|Anyone with a guest link can listen and add songs as your guest. Your guests leave when you stop playing the room for {minutes} minutes.|持有访客链接的人可以作为你的访客收听并点歌。你停止收听房间 {minutes} 分钟后，访客会离开。|持有訪客連結的人可以作為你的訪客收聽並點歌。你停止收聽房間 {minutes} 分鐘後，訪客會離開。|ゲストリンクを持つ人は誰でもあなたのゲストとして聴いて曲を追加できます。あなたが {minutes} 分間再生を止めるとゲストは退出します。|Quien tenga un enlace de invitado puede escuchar y añadir canciones como tu invitado. Tus invitados salen cuando dejas de escuchar la sala {minutes} minutos.|Toute personne ayant un lien invité peut écouter et ajouter des morceaux comme votre invité. Vos invités partent si vous arrêtez d’écouter le salon {minutes} minutes.|Jeder mit einem Gastlink kann als dein Gast zuhören und Titel hinzufügen. Deine Gäste gehen, wenn du den Raum {minutes} Minuten nicht hörst.
+createGuestLink|New guest link|新建访客链接|新增訪客連結|ゲストリンクを作成|Nuevo enlace de invitado|Nouveau lien invité|Neuer Gastlink
+guestLinkUses|{used} of {max} used · expires {date}|已用 {used}/{max} · {date} 到期|已用 {used}/{max} · {date} 到期|{used}/{max} 回使用 · {date} まで|{used} de {max} usados · caduca {date}|{used} sur {max} utilisés · expire {date}|{used} von {max} genutzt · läuft ab {date}
+revokeLink|Revoke|撤销|撤銷|取り消す|Revocar|Révoquer|Widerrufen
+guestsEnabled|Allow members to invite guests|允许成员邀请访客|允許成員邀請訪客|メンバーのゲスト招待を許可|Permitir invitados de los miembros|Autoriser les invités des membres|Gäste von Mitgliedern erlauben
+guestIdleMinutes|Guests leave after their inviter stops playing for (minutes)|邀请人停止收听多少分钟后访客离开|邀請人停止收聽多少分鐘後訪客離開|招待者の再生停止からゲスト退出までの分数|Los invitados salen tras minutos sin escuchar su anfitrión|Les invités partent après ces minutes sans écoute de l’hôte|Gäste gehen nach so vielen Minuten ohne Wiedergabe des Gastgebers
+endAllGuests|Remove all guests|移除所有访客|移除所有訪客|すべてのゲストを削除|Quitar a todos los invitados|Retirer tous les invités|Alle Gäste entfernen
+confirmEndAllGuests|Remove every guest and revoke every guest link?|移除所有访客并撤销所有访客链接？|移除所有訪客並撤銷所有訪客連結？|すべてのゲストを削除し、ゲストリンクを取り消しますか？|¿Quitar a todos los invitados y revocar todos los enlaces?|Retirer tous les invités et révoquer tous les liens invités ?|Alle Gäste entfernen und alle Gastlinks widerrufen?
+guestsEnded|{count} guests removed|已移除 {count} 位访客|已移除 {count} 位訪客|{count} 人のゲストを削除しました|{count} invitados quitados|{count} invités retirés|{count} Gäste entfernt
+error.guest_ended|Your guest visit has ended.|你的访客身份已结束。|你的訪客身分已結束。|ゲストとしての参加は終了しました。|Tu visita como invitado ha terminado.|Votre visite en invité est terminée.|Dein Gastbesuch ist beendet.
+error.guest_left|You left the room.|你已离开房间。|你已離開房間。|ルームから退出しました。|Has salido de la sala.|Vous avez quitté le salon.|Du hast den Raum verlassen.
+error.guests_disabled|Guests are not allowed in this room.|此房间不允许访客。|此房間不允許訪客。|このルームはゲストを受け付けていません。|Esta sala no admite invitados.|Ce salon n’accepte pas d’invités.|In diesem Raum sind keine Gäste erlaubt.
+error.guests_unconfigured|The room server has no guest account set up.|房间服务器未配置访客账号。|房間伺服器未設定訪客帳號。|サーバーにゲスト用アカウントが設定されていません。|El servidor no tiene una cuenta de invitados.|Le serveur n’a pas de compte invité configuré.|Auf dem Server ist kein Gastkonto eingerichtet.
+error.guest_name_taken|That name is already in use here.|这个名字已被使用。|這個名字已被使用。|その名前は使用中です。|Ese nombre ya está en uso.|Ce nom est déjà utilisé.|Dieser Name ist bereits vergeben.
+error.guest_inviter_unavailable|The member who invited you can no longer have guests.|邀请你的成员已无法接待访客。|邀請你的成員已無法接待訪客。|招待したメンバーはゲストを迎えられなくなりました。|El miembro que te invitó ya no puede tener invitados.|Le membre qui vous a invité ne peut plus avoir d’invités.|Das einladende Mitglied kann keine Gäste mehr haben.
+error.guest_forbidden|Guests cannot do this.|访客无法执行此操作。|訪客無法執行此操作。|ゲストはこの操作をできません。|Los invitados no pueden hacer esto.|Les invités ne peuvent pas faire cela.|Gäste können das nicht tun.
+error.guest_add_rate_limited|You are adding songs too quickly. Wait a few minutes.|点歌太频繁，请稍等几分钟。|點歌太頻繁，請稍等幾分鐘。|追加が速すぎます。数分お待ちください。|Añades canciones demasiado rápido. Espera unos minutos.|Vous ajoutez trop vite. Patientez quelques minutes.|Du fügst zu schnell hinzu. Warte ein paar Minuten.
 error.network|Connection failed. Please retry.|连接失败，请重试。|連線失敗，請重試。|接続に失敗しました。再試行してください。|Error de conexión. Reinténtalo.|Échec de connexion. Réessayez.|Verbindung fehlgeschlagen. Bitte erneut versuchen.
 modeTogether|Listen together|一起听|一起聽|一緒に聴く|Escuchar juntos|Écouter ensemble|Gemeinsam hören
 modeSolo|Solo|自己听|自己聽|ソロ再生|Modo solo|En solo|Allein hören
@@ -334,6 +360,9 @@ const errorAliases: Record<string, string> = {
   room_name_invalid: 'request_invalid', queue_limit_invalid: 'request_invalid', playback_mode_invalid: 'request_invalid',
   queue_order_invalid: 'request_invalid', queue_id_invalid: 'request_invalid',
   feature_not_implemented: 'feature_unavailable', not_implemented: 'feature_unavailable',
+  guest_session_required: 'guest_forbidden', guest_method_forbidden: 'guest_forbidden', guest_remove_forbidden: 'room_manager_required',
+  guest_library_unavailable: 'guests_unconfigured', guest_account_admin: 'guests_unconfigured', guest_share_gone: 'guest_ended',
+  guest_name_invalid: 'request_invalid', guest_idle_invalid: 'request_invalid', invite_kind_invalid: 'request_invalid', guest_not_found: 'request_invalid',
   navidrome_unavailable: 'network', subsonic_failed: 'network', database_unavailable: 'network',
 }
 export function errorText(cause: unknown): string {

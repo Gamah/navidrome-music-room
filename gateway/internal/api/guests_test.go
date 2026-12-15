@@ -1,0 +1,261 @@
+package api
+
+import (
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/mythezone/navidrome-music-room/gateway/internal/domain"
+)
+
+const fakeGuestUsername = "musicroom-guest"
+
+// fakeGuestNavidrome answers the OpenSubsonic and share calls the gateway
+// makes as the guest account.
+type fakeGuestNavidrome struct {
+	mu       sync.Mutex
+	playlist []string
+	shares   map[string]time.Time
+	nextID   int
+}
+
+func newFakeGuestNavidrome() *fakeGuestNavidrome {
+	return &fakeGuestNavidrome{shares: map[string]time.Time{"stale": time.Now()}}
+}
+
+func (f *fakeGuestNavidrome) liveShares() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	ids := make([]string, 0, len(f.shares))
+	for id := range f.shares {
+		ids = append(ids, id)
+	}
+	return ids
+}
+
+func (f *fakeGuestNavidrome) tracks() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.playlist)
+}
+
+func streamToken(trackID string) string {
+	claims, _ := json.Marshal(map[string]string{"id": trackID, "sid": "share"})
+	return "eyJhbGciOiJIUzI1NiJ9." + base64.RawURLEncoding.EncodeToString(claims) + ".sig"
+}
+
+func (f *fakeGuestNavidrome) handle(w http.ResponseWriter, r *http.Request) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if strings.HasPrefix(r.URL.Path, "/share/") && strings.HasSuffix(r.URL.Path, "/m3u") {
+		id := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/share/"), "/m3u")
+		if _, ok := f.shares[id]; !ok {
+			http.Error(w, "Share not found", http.StatusNotFound)
+			return true
+		}
+		fmt.Fprint(w, "#EXTM3U\n")
+		for _, track := range f.playlist {
+			fmt.Fprintf(w, "#EXTINF:180,Artist - %s\nhttp://internal:4533/share/s/%s\n", track, streamToken(track))
+		}
+		return true
+	}
+	query := r.URL.Query()
+	if query.Get("u") != fakeGuestUsername {
+		return false
+	}
+	w.Header().Set("Content-Type", "application/json")
+	ok := func(body string) {
+		if body != "" {
+			body = "," + body
+		}
+		fmt.Fprintf(w, `{"subsonic-response":{"status":"ok"%s}}`, body)
+	}
+	switch strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/rest/"), ".view") {
+	case "getUser":
+		ok(`"user":{"username":"musicroom-guest","adminRole":false,"folder":[1]}`)
+	case "getPlaylists":
+		ok(`"playlists":{"playlist":[]}`)
+	case "createPlaylist":
+		if query.Has("playlistId") {
+			f.playlist = query["songId"]
+		}
+		ok(`"playlist":{"id":"guest-playlist"}`)
+	case "createShare":
+		f.nextID++
+		id := fmt.Sprintf("share%d", f.nextID)
+		f.shares[id] = time.Now()
+		ok(fmt.Sprintf(`"shares":{"share":[{"id":%q}]}`, id))
+	case "getShares":
+		entries := []string{}
+		for id := range f.shares {
+			entries = append(entries, fmt.Sprintf(`{"id":%q,"description":"Music Room guest x"}`, id))
+		}
+		ok(`"shares":{"share":[` + strings.Join(entries, ",") + `]}`)
+	case "updateShare":
+		ok("")
+	case "deleteShare":
+		delete(f.shares, query.Get("id"))
+		ok("")
+	case "getSong":
+		ok(`"song":{"id":"track-e2e","title":"E2E Track","artist":"MusicMate","album":"Integration","duration":180}`)
+	case "search3":
+		if query.Get("musicFolderId") != "1" {
+			fmt.Fprint(w, `{"subsonic-response":{"status":"failed","error":{"code":0,"message":"wrong folder"}}}`)
+			return true
+		}
+		ok(`"searchResult3":{"song":[{"id":"track-e2e","title":"E2E Track"}]}`)
+	default:
+		fmt.Fprint(w, `{"subsonic-response":{"status":"failed","error":{"code":0,"message":"unexpected"}}}`)
+	}
+	return true
+}
+
+type guestRedeem struct {
+	SessionToken string       `json:"sessionToken"`
+	Guest        domain.Guest `json:"guest"`
+	User         domain.User  `json:"user"`
+}
+
+func guestInvite(t *testing.T, f apiFixture, roomID, token string) domain.Invite {
+	t.Helper()
+	var invite domain.Invite
+	f.expectJSON(t, "POST", "/api/v1/rooms/"+roomID+"/invites", token, map[string]any{"kind": "guest"}, 201, &invite)
+	return invite
+}
+
+func redeemGuest(t *testing.T, f apiFixture, roomID, invite, name string, status int) guestRedeem {
+	t.Helper()
+	var redeemed guestRedeem
+	f.expectJSON(t, "POST", "/api/v1/guests/redeem", "", map[string]any{"roomID": roomID, "invite": invite, "displayName": name}, status, &redeemed)
+	return redeemed
+}
+
+func waitFor(t *testing.T, what string, check func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(3 * time.Second)
+	for !check() {
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out waiting for %s", what)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+func TestGuestLifecycle(t *testing.T) {
+	f, room, admin, member := communityFixture(t)
+	go f.api.RunGuests(t.Context())
+	waitFor(t, "stale share cleanup", func() bool { return !slices.Contains(f.guestNavidrome.liveShares(), "stale") })
+	roomPath := "/api/v1/rooms/" + room.RoomID
+
+	f.expectJSON(t, "POST", roomPath+"/invites", member, map[string]any{"kind": "guest"}, 403, nil)
+	f.expectJSON(t, "PATCH", roomPath, admin, map[string]any{"guestsEnabled": true}, 200, nil)
+	invite := guestInvite(t, f, room.RoomID, member)
+	if !strings.Contains(invite.ShareURL, "#guest=") || invite.Kind != domain.InviteGuest {
+		t.Fatalf("guest invite link is wrong: %#v", invite)
+	}
+	// A guest invitation cannot make a member, and the reverse.
+	f.expectJSON(t, "POST", "/api/v1/invites/redeem", f.exchange(t, "member2"), map[string]any{"roomID": room.RoomID, "invite": invite.Invite}, 404, nil)
+
+	redeemGuest(t, f, room.RoomID, invite.Invite, "member", 409)
+	guest := redeemGuest(t, f, room.RoomID, invite.Invite, "", 200)
+	if guest.Guest.InvitedBy != "member" || !strings.HasPrefix(guest.User.Username, domain.GuestUsernamePrefix) || guest.Guest.DisplayName == "" {
+		t.Fatalf("guest is not bound to the inviter: %#v", guest)
+	}
+
+	var snapshot domain.Snapshot
+	f.expectJSON(t, "GET", roomPath+"/snapshot", guest.SessionToken, nil, 200, &snapshot)
+	if snapshot.Self.Role != domain.RoleGuest || snapshot.Permissions.CanManage {
+		t.Fatalf("guest snapshot self is wrong: %#v", snapshot.Self)
+	}
+	listed := slices.IndexFunc(snapshot.Members, func(m domain.Member) bool { return m.GuestID == guest.Guest.GuestID })
+	if listed < 0 || snapshot.Members[listed].InvitedByName != "Member" {
+		t.Fatalf("guest is not listed as the member's guest: %#v", snapshot.Members)
+	}
+
+	f.expectJSON(t, "POST", roomPath+"/invites", guest.SessionToken, map[string]any{"kind": "guest"}, 403, nil)
+	f.expectJSON(t, "POST", roomPath+"/playback", guest.SessionToken, map[string]any{"command": "play", "expectedRevision": 0}, 403, nil)
+	f.expectJSON(t, "POST", roomPath+"/queue/tracks", guest.SessionToken, map[string]any{"track": map[string]any{"id": "track-e2e", "musicFolderID": 1}}, 201, nil)
+	waitFor(t, "guest playlist sync", func() bool { return slices.Contains(f.guestNavidrome.tracks(), "track-e2e") })
+
+	var media struct {
+		Tracks map[string]string `json:"tracks"`
+	}
+	f.expectJSON(t, "GET", roomPath+"/guest/media", guest.SessionToken, nil, 200, &media)
+	if !strings.HasPrefix(media.Tracks["track-e2e"], "https://music.example.test/share/s/") {
+		t.Fatalf("guest stream URL is wrong: %#v", media.Tracks)
+	}
+	f.expectJSON(t, "GET", roomPath+"/guest/media", member, nil, 403, nil)
+	f.expectJSON(t, "GET", roomPath+"/guest/subsonic/search3?query=e2e&musicFolderId=1", guest.SessionToken, nil, 200, nil)
+	f.expectJSON(t, "GET", roomPath+"/guest/subsonic/search3?query=e2e", guest.SessionToken, nil, 200, nil)
+	f.expectJSON(t, "GET", roomPath+"/guest/subsonic/stream?id=track-e2e", guest.SessionToken, nil, 403, nil)
+	f.expectJSON(t, "GET", roomPath+"/guest/subsonic/getCoverArt?id=x", guest.SessionToken, nil, 403, nil)
+
+	// The owner removes the guest: the session and the share end.
+	f.expectJSON(t, "DELETE", roomPath+"/guests/"+guest.Guest.GuestID, admin, nil, 204, nil)
+	f.expectJSON(t, "GET", roomPath+"/snapshot", guest.SessionToken, nil, 401, nil)
+	if shares := f.guestNavidrome.liveShares(); len(shares) != 0 {
+		t.Fatalf("removed guest's share survives: %v", shares)
+	}
+
+	// Revoking the invitation ends its guests.
+	second := redeemGuest(t, f, room.RoomID, invite.Invite, "Pat", 200)
+	f.expectJSON(t, "DELETE", roomPath+"/invites/"+invite.InviteID, member, nil, 204, nil)
+	f.expectJSON(t, "GET", roomPath+"/snapshot", second.SessionToken, nil, 401, nil)
+	redeemGuest(t, f, room.RoomID, invite.Invite, "", 410)
+
+	// The kill switch ends every guest and revokes every guest invitation.
+	other := guestInvite(t, f, room.RoomID, member)
+	third := redeemGuest(t, f, room.RoomID, other.Invite, "", 200)
+	f.expectJSON(t, "DELETE", roomPath+"/guests", member, nil, 403, nil)
+	f.expectJSON(t, "DELETE", roomPath+"/guests", admin, nil, 200, nil)
+	f.expectJSON(t, "GET", roomPath+"/snapshot", third.SessionToken, nil, 401, nil)
+	redeemGuest(t, f, room.RoomID, other.Invite, "", 410)
+}
+
+func TestGuestsEndWhenInviterIdleOrRemoved(t *testing.T) {
+	f, room, admin, member := communityFixture(t)
+	roomPath := "/api/v1/rooms/" + room.RoomID
+	f.expectJSON(t, "PATCH", roomPath, admin, map[string]any{"guestsEnabled": true, "guestIdleMinutes": 1}, 200, nil)
+	invite := guestInvite(t, f, room.RoomID, member)
+	guest := redeemGuest(t, f, room.RoomID, invite.Invite, "", 200)
+	f.expectJSON(t, "POST", roomPath+"/queue/tracks", member, map[string]any{"track": map[string]any{"id": "track-e2e", "musicFolderID": 1}}, 201, nil)
+
+	backdate := func() {
+		f.api.guests.mu.Lock()
+		f.api.guests.rooms[room.RoomID].lastLive["member"] = time.Now().Add(-2 * time.Minute)
+		f.api.guests.mu.Unlock()
+	}
+
+	// An external client playing a room track keeps the guest alive while the
+	// room plays.
+	var playback domain.PlaybackState
+	f.expectJSON(t, "GET", roomPath+"/snapshot", admin, nil, 200, &struct {
+		Playback *domain.PlaybackState `json:"playback"`
+	}{&playback})
+	f.expectJSON(t, "POST", roomPath+"/playback", admin, map[string]any{"command": "play", "expectedRevision": playback.Revision}, 200, nil)
+	f.expectJSON(t, "POST", "/internal/v1/playback-report", f.pairing, map[string]any{
+		"username": "member", "trackID": "track-e2e", "state": "playing", "positionMs": 1000, "durationSeconds": 180,
+	}, 204, nil)
+	backdate()
+	f.api.sweepGuests(t.Context())
+	f.expectJSON(t, "GET", roomPath+"/snapshot", guest.SessionToken, nil, 200, nil)
+
+	// Paused past the idle time ends the guest.
+	f.expectJSON(t, "POST", "/internal/v1/playback-report", f.pairing, map[string]any{
+		"username": "member", "trackID": "track-e2e", "state": "paused", "positionMs": 2000, "durationSeconds": 180,
+	}, 204, nil)
+	backdate()
+	f.api.sweepGuests(t.Context())
+	f.expectJSON(t, "GET", roomPath+"/snapshot", guest.SessionToken, nil, 401, nil)
+
+	// Removing the inviter ends their guests at once.
+	another := redeemGuest(t, f, room.RoomID, invite.Invite, "", 200)
+	f.expectJSON(t, "DELETE", roomPath+"/members/member", admin, nil, 204, nil)
+	f.expectJSON(t, "GET", roomPath+"/snapshot", another.SessionToken, nil, 401, nil)
+}

@@ -28,11 +28,16 @@ type apiFixture struct {
 	pairing           string
 	navidromeInternal string
 	api               *Server
+	guestNavidrome    *fakeGuestNavidrome
 }
 
 func newAPIFixture(t *testing.T) apiFixture {
 	t.Helper()
+	guestNavidrome := newFakeGuestNavidrome()
 	navidrome := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if guestNavidrome.handle(w, r) {
+			return
+		}
 		username := r.URL.Query().Get("u")
 		admin := username == "admin"
 		w.Header().Set("Content-Type", "application/json")
@@ -63,13 +68,14 @@ func newAPIFixture(t *testing.T) apiFixture {
 		WebSocketTicketTTL: time.Minute, EmptyRoomPauseDelay: 15 * time.Second,
 	}
 	sessions := auth.NewSessionManager(storage, auth.NewNavidromeClient(internal), cfg.SessionTTL, cfg.PluginLease, cfg.ExistingGrace, navidromePublic.String(), gatewayPublic.String())
-	server, err := NewServer(cfg, storage, sessions, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	broker := auth.NewGuestBroker(auth.NewNavidromeClient(internal), fakeGuestUsername, "guest-password")
+	server, err := NewServer(cfg, storage, sessions, broker, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
 		t.Fatal(err)
 	}
 	httpServer := httptest.NewServer(server.Handler())
 	t.Cleanup(httpServer.Close)
-	fixture := apiFixture{server: httpServer, store: storage, pairing: pairing, navidromeInternal: internal.String(), api: server}
+	fixture := apiFixture{server: httpServer, store: storage, pairing: pairing, navidromeInternal: internal.String(), api: server, guestNavidrome: guestNavidrome}
 	fixture.syncPlugin(t)
 	return fixture
 }

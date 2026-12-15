@@ -25,7 +25,7 @@ const settingsOpen = ref(false)
       </div>
     </div>
     <div class="header-actions">
-      <div class="mode-switcher" role="group" :aria-label="t('modeTogether')" data-testid="listening-mode-toggle">
+      <div v-if="!store.isGuest" class="mode-switcher" role="group" :aria-label="t('modeTogether')" data-testid="listening-mode-toggle">
         <button
           type="button"
           :class="['mode-switcher__btn', { active: !store.isSoloMode }]"

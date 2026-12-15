@@ -27,6 +27,8 @@ type Config struct {
 	NavidromePublic     *url.URL
 	GatewayPublic       *url.URL
 	PluginPairingToken  string
+	GuestUsername       string
+	GuestPassword       string
 	AllowedOrigins      []string
 	TrustProxy          bool
 	Version             string
@@ -89,7 +91,7 @@ func Load() (Config, error) {
 			return Config{}, fmt.Errorf("MUSIC_ROOM_UPDATE_WEBHOOK_URL must be an absolute http(s) URL without credentials or fragment")
 		}
 	}
-	repository := envOr("MUSIC_ROOM_RELEASE_REPOSITORY", "mythezone/navidrome-music-room")
+	repository := envOr("MUSIC_ROOM_RELEASE_REPOSITORY", "Gamah/navidrome-music-room")
 	return Config{
 		AutoUpdateCheck:     envBool("MUSIC_ROOM_AUTO_UPDATE_CHECK", true),
 		UpdateCheckInterval: envDuration("MUSIC_ROOM_UPDATE_CHECK_INTERVAL", 6*time.Hour),
@@ -101,6 +103,8 @@ func Load() (Config, error) {
 		NavidromePublic:     public,
 		GatewayPublic:       gatewayPublic,
 		PluginPairingToken:  pairingToken,
+		GuestUsername:       strings.TrimSpace(os.Getenv("MUSIC_ROOM_GUEST_USERNAME")),
+		GuestPassword:       os.Getenv("MUSIC_ROOM_GUEST_PASSWORD"),
 		AllowedOrigins:      splitCSV(os.Getenv("MUSIC_ROOM_ALLOWED_ORIGINS")),
 		TrustProxy:          envBool("MUSIC_ROOM_TRUST_PROXY", false),
 		Version:             envOr("MUSIC_ROOM_VERSION", "dev"),

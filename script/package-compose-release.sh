@@ -23,7 +23,7 @@ sed \
   -e "s/__MUSIC_ROOM_VERSION__/$version/g" \
   "$root_dir/deploy/compose/compose.release.yaml" > "$bundle_dir/compose.yaml"
 sed \
-  -e "s|^MUSIC_ROOM_IMAGE=.*|MUSIC_ROOM_IMAGE=ghcr.io/mythezone/navidrome-music-room:$image_tag|" \
+  -e "s|^MUSIC_ROOM_IMAGE=.*|MUSIC_ROOM_IMAGE=ghcr.io/gamah/navidrome-music-room:$image_tag|" \
   "$root_dir/.env.example" > "$bundle_dir/.env.example"
 
 cp "$root_dir/deploy/edge-nginx.conf" "$bundle_dir/deploy/edge-nginx.conf"

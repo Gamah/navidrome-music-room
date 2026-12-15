@@ -13,13 +13,14 @@
 
 | Threat | Control |
 |---|---|
-| Anonymous or removed user joins | Navidrome proof + current plugin allowlist on every session use |
+| Anonymous or removed user joins | Members: Navidrome proof + current plugin allowlist on every session use. Guests (opt-in per room): an unguessable guest invitation, bound to an inviting member who must stay allowlisted, an active member, and playing the room; ended on removal, invitation revocation, the room kill switch, or gateway restart |
+| Guest reaches the library | A guest's media is a Navidrome share of the room's guest playlist (previous, current and pending tracks), owned by a dedicated non-admin account; Navidrome rechecks the share on every stream request. Metadata calls are an allowlist of read-only methods, limited to the room's folders. Guest additions are rate-limited per guest and per inviter |
 | Client chooses an internal upstream (SSRF) | Gateway has one configured Navidrome URL; client URLs are ignored |
 | Invitation leaks into logs | HTTPS link stores secret after `#`; gateway stores only SHA-256 |
 | Long-lived token in WebSocket URL | One-use 60-second ticket bound to room and session |
 | Member takes over playback | Server-side manager check; optimistic revision check |
 | Room grants broader music access | Join and queue folder checks; every client streams with its own account |
-| Audio proxy becomes data exfiltration path | Gateway implements no media endpoint |
+| Audio proxy becomes data exfiltration path | Gateway implements no media endpoint; guests stream from Navidrome share URLs |
 | Stale or disabled plugin leaves service open | 90-second lease for new work, 60-second existing-session grace |
 | Malicious update | Fixed GitHub repository, HTTPS host allowlist, SHA-256, pinned TUF-authenticated Sigstore root, network-independent signature verification, safe extraction, health rollback |
 | Archive traversal or device file | Clean relative paths; regular files/directories only; extraction size limit |
@@ -37,6 +38,9 @@
 - Back up `room-data` and test restore before production upgrades.
 
 ## Known v1 limitations
+
+- Guest additions are validated as the guest account, which sees every library it is given; a guest can add a track from a library the room does not use if that account can read it. Give the guest account only the libraries guests may hear.
+- A guest share's stream token is signed by Navidrome and valid until the share is deleted or expires (24 hours, renewed while the guest stays). A guest who copies a stream URL can replay that track until then.
 
 - In-memory sessions and presence prevent horizontal gateway scaling.
 - The private Navidrome rescan/enable API is version-sensitive.

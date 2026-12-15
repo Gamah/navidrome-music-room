@@ -43,7 +43,7 @@ services:
       retries: 10
 
   music-room-gateway:
-    image: ${MUSIC_ROOM_IMAGE:-ghcr.io/mythezone/navidrome-music-room:__MUSIC_ROOM_IMAGE_TAG__}
+    image: ${MUSIC_ROOM_IMAGE:-ghcr.io/gamah/navidrome-music-room:__MUSIC_ROOM_IMAGE_TAG__}
     user: "${PUID:-1000}:${PGID:-1000}"
     restart: unless-stopped
     depends_on:
@@ -60,7 +60,7 @@ services:
       MUSIC_ROOM_PLUGIN_PAIRING_TOKEN: ${MUSIC_ROOM_PLUGIN_PAIRING_TOKEN:?set MUSIC_ROOM_PLUGIN_PAIRING_TOKEN}
       MUSIC_ROOM_PLUGIN_INSTALL_DIR: /plugins
       MUSIC_ROOM_BOOTSTRAP_RELEASE_DIR: /opt/music-room/release
-      MUSIC_ROOM_RELEASE_REPOSITORY: mythezone/navidrome-music-room
+      MUSIC_ROOM_RELEASE_REPOSITORY: Gamah/navidrome-music-room
       MUSIC_ROOM_ALLOWED_ORIGINS: ${MUSIC_ROOM_ALLOWED_ORIGINS:-}
       MUSIC_ROOM_TRUST_PROXY: "true"
       MUSIC_ROOM_VERSION: ${MUSIC_ROOM_VERSION:-__MUSIC_ROOM_VERSION__}

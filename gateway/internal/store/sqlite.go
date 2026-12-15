@@ -206,6 +206,15 @@ CREATE TABLE member_stats (
 );
 `,
 	},
+	{
+		version: 6,
+		name:    "room_guests",
+		sql: `
+ALTER TABLE rooms ADD COLUMN guests_enabled INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE rooms ADD COLUMN guest_idle_minutes INTEGER NOT NULL DEFAULT 10;
+ALTER TABLE invites ADD COLUMN kind TEXT NOT NULL DEFAULT 'member' CHECK (kind IN ('member', 'guest'));
+`,
+	},
 }
 
 func Open(ctx context.Context, databasePath, dataDir string) (*Store, error) {

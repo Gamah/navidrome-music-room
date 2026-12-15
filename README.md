@@ -192,6 +192,17 @@ The `.ndp` package does not listen for browser or WebSocket traffic by itself, s
 
 The gateway and Navidrome should share one public origin (`/` and `/music-room/`). This lets browsers authenticate and stream without cross-origin credential exceptions.
 
+### Optional: guests
+
+Guests listen without a Navidrome account. Each guest is bound to the member who invited them, streams the room through a Navidrome share, and leaves when that member stops playing the room. To allow them:
+
+1. Turn on Navidrome sharing (`EnableSharing = true`, or `ND_ENABLESHARING=true`) and restart Navidrome.
+2. Create a Navidrome user for guests. It must **not** be an administrator, must **not** be selected in the plugin's user list, and should have no scrobbling services linked. Give it access to the libraries guests may hear.
+3. Set `MUSIC_ROOM_GUEST_USERNAME` and `MUSIC_ROOM_GUEST_PASSWORD` for the gateway (in `.env` for Compose, or `gateway.env` for systemd; keep that file private) and restart the gateway.
+4. In a room's settings, enable **Allow members to invite guests** and choose how many minutes guests outlive their inviter's playback (1–20, default 10).
+
+The plugin registers Navidrome's scrobbler capability only to forward playback state: a member listening in another client (the Navidrome web player, or any app that reports playback) on a track the room holds keeps their guests in the room. Nothing is scrobbled.
+
 ## Use the room
 
 ### Create and share
@@ -225,6 +236,20 @@ Open **Chat** for member/song mentions, playable library references, quick track
 
 Open **Room Information** for listening statistics, Top DJs/Listeners/Chatters/Artists/Albums/Tracks, and the 24-hour activity clock. Periods use UTC calendar day, week, month, year or all time. Member profiles show ten progression levels and unlockable badges. **Song Wishes** lets members request missing tracks, albums or artists; managers mark them fulfilled with library resource attachments.
 
+### Guests
+
+With guests allowed, any member can open **Share → Invite guests** to make a guest link (24 hours, 10 uses by default). Whoever opens it picks a name, or gets a random one, and joins as "guest of" that member. Guests hear the room, search the library, add songs (rate-limited) and chat. They cannot control playback, listen solo, see artwork, or use favorites.
+
+A guest leaves when:
+
+- their inviter has not been playing the room for the room's idle time: their room page is not in Together mode while the room plays, and no other client reports playing a track the room holds. A paused room counts as idle for everyone;
+- the inviter, the room owner or an administrator removes them, or the inviter revokes the link they came through;
+- the inviter leaves the room, is removed, or loses plugin authorization;
+- the owner or an administrator uses **Remove all guests** in room settings, which also revokes every guest link;
+- the gateway restarts. Guests are held only in memory.
+
+Removing a guest deletes their Navidrome share at once, so their next stream request fails; a track already streaming plays to its end.
+
 The room and console detect Navidrome/browser language automatically. Their language switchers save the choice as `nmr:locale` across visits.
 
 ## Can it add buttons to native song and album pages?
@@ -235,7 +260,8 @@ This project stays compatible with stock Navidrome: the embedded room page reuse
 
 ## Accounts, permissions and privacy
 
-- There are no anonymous rooms. Every listener must be an authorized Navidrome user.
+- Every member is an authorized Navidrome user. Guests, if enabled, have no account; each is bound to the member who invited them and lives only while that member plays the room.
+- A guest's audio comes from a Navidrome share of the room's guest playlist: the previous track, the current track and the pending queue. Guest library searches go through the gateway as the guest account and return metadata only.
 - Only a Navidrome administrator can create a room. The owner and administrators manage shared playback and members.
 - Invite tokens are random and only their SHA-256 digests are stored.
 - Music-folder access is checked when joining and requesting music. A room never borrows its owner's permissions.

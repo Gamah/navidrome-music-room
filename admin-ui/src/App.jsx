@@ -301,7 +301,7 @@ function UpdatesCard({ api, locale, t, onBusyChange, onReconnect }) {
   const pluginVersion = health?.pluginVersion
   const pairing = health ? (!pluginVersion ? 'not_paired' : health.plugin) : 'unknown'
   const versionMismatch = status.versionMismatch || health?.versionMismatch || (currentVersion && pluginVersion && !sameVersion(currentVersion, pluginVersion))
-  const repository = /^[\w.-]+\/[\w.-]+$/.test(data?.repository || '') ? data.repository : 'mythezone/navidrome-music-room'
+  const repository = /^[\w.-]+\/[\w.-]+$/.test(data?.repository || '') ? data.repository : 'Gamah/navidrome-music-room'
   let releaseURL = `https://github.com/${repository}/releases`
   try {
     const url = new URL(status.releaseURL)

@@ -43,11 +43,11 @@ services:
       retries: 10
 
   music-room-gateway:
-    image: ${MUSIC_ROOM_IMAGE:-ghcr.io/mythezone/navidrome-music-room:latest}
+    image: ${MUSIC_ROOM_IMAGE:-ghcr.io/gamah/navidrome-music-room:latest}
     build:
       context: .
       args:
-        VERSION: ${MUSIC_ROOM_VERSION:-1.4.0}
+        VERSION: ${MUSIC_ROOM_VERSION:-1.4.0-guest.1}
     user: "${PUID:-1000}:${PGID:-1000}"
     restart: unless-stopped
     depends_on:
@@ -64,13 +64,15 @@ services:
       MUSIC_ROOM_PLUGIN_PAIRING_TOKEN: ${MUSIC_ROOM_PLUGIN_PAIRING_TOKEN:?set MUSIC_ROOM_PLUGIN_PAIRING_TOKEN}
       MUSIC_ROOM_PLUGIN_INSTALL_DIR: /plugins
       MUSIC_ROOM_BOOTSTRAP_RELEASE_DIR: /opt/music-room/release
-      MUSIC_ROOM_RELEASE_REPOSITORY: mythezone/navidrome-music-room
+      MUSIC_ROOM_RELEASE_REPOSITORY: Gamah/navidrome-music-room
       MUSIC_ROOM_AUTO_UPDATE_CHECK: ${MUSIC_ROOM_AUTO_UPDATE_CHECK:-true}
       MUSIC_ROOM_UPDATE_CHECK_INTERVAL: ${MUSIC_ROOM_UPDATE_CHECK_INTERVAL:-6h}
       MUSIC_ROOM_UPDATE_WEBHOOK_URL: ${MUSIC_ROOM_UPDATE_WEBHOOK_URL:-}
       MUSIC_ROOM_ALLOWED_ORIGINS: ${MUSIC_ROOM_ALLOWED_ORIGINS:-}
       MUSIC_ROOM_TRUST_PROXY: "true"
-      MUSIC_ROOM_VERSION: ${MUSIC_ROOM_VERSION:-1.4.0}
+      MUSIC_ROOM_GUEST_USERNAME: ${MUSIC_ROOM_GUEST_USERNAME:-}
+      MUSIC_ROOM_GUEST_PASSWORD: ${MUSIC_ROOM_GUEST_PASSWORD:-}
+      MUSIC_ROOM_VERSION: ${MUSIC_ROOM_VERSION:-1.4.0-guest.1}
       TZ: ${TZ:-UTC}
     volumes:
       - ${NAVIDROME_PLUGINS_PATH:-./data/plugins}:/plugins

@@ -27,6 +27,8 @@ tags:
     description: Administrative diagnostics and signed releases.
   - name: Community
     description: Room chat, stickers, statistics, achievements, and song wishes.
+  - name: Guests
+    description: Anonymous guests bound to the member who invited them.
 paths:
   /discovery:
     get:
@@ -184,6 +186,7 @@ paths:
       operationId: getRoomsRoomIdInvites
       tags: [Invitations]
       summary: List invitation metadata without secrets
+      description: Owners and administrators see every invitation; other members see only the guest invitations they made.
       responses:
         '200':
           description: Invitations
@@ -199,6 +202,11 @@ paths:
       operationId: postRoomsRoomIdInvites
       tags: [Invitations]
       summary: Create a revocable invitation
+      description: |
+        A `member` invitation (owners and administrators) grants persistent membership. A `guest`
+        invitation (any member, when the room allows guests) admits anonymous guests bound to the
+        member who made it; it defaults to 24 hours and 10 uses, and its share URL carries the
+        secret as `#guest=`.
       parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
       requestBody:
         required: true
@@ -207,6 +215,7 @@ paths:
             schema:
               type: object
               properties:
+                kind: { type: string, enum: [member, guest], default: member }
                 label: { type: string, maxLength: 80 }
                 expiresAt: { type: string, format: date-time }
                 maxUses: { type: integer, minimum: 1, maximum: 10000, default: 20 }
@@ -222,6 +231,7 @@ paths:
       operationId: deleteRoomsRoomIdInvitesInviteId
       tags: [Invitations]
       summary: Revoke an invitation without removing existing members
+      description: Guest invitations can also be revoked by the member who made them; revoking one ends every guest who came through it.
       parameters:
         - $ref: '#/components/parameters/RoomID'
         - name: invite_id
@@ -260,6 +270,125 @@ paths:
                   room: { $ref: '#/components/schemas/Room' }
         '403': { $ref: '#/components/responses/Error' }
         '410': { $ref: '#/components/responses/Error' }
+  /guests/redeem:
+    post:
+      operationId: postGuestsRedeem
+      tags: [Guests]
+      summary: Join a room as an anonymous guest
+      description: |
+        Unauthenticated. Consumes one use of a guest invitation and returns a room session bound
+        to the inviting member. The guest has no Navidrome account and never receives Navidrome
+        credentials. An empty display name gets a random adjective-noun-number name; a chosen name
+        may not equal a member's username or display name or another guest's name.
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [roomID, invite]
+              properties:
+                roomID: { $ref: '#/components/schemas/Identifier' }
+                invite: { type: string, minLength: 32, maxLength: 128 }
+                displayName: { type: string, maxLength: 32 }
+      responses:
+        '200':
+          description: Guest session
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GuestSession' }
+        '403': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '410': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /rooms/{room_id}/guests:
+    delete:
+      operationId: deleteRoomsRoomIdGuests
+      tags: [Guests]
+      summary: End every guest in the room and revoke every guest invitation
+      parameters:
+        - $ref: '#/components/parameters/RoomID'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Guests ended
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [endedGuests, revokedInvites]
+                properties:
+                  endedGuests: { type: integer }
+                  revokedInvites: { type: integer }
+        '403': { $ref: '#/components/responses/Error' }
+  /rooms/{room_id}/guests/{guest_id}:
+    delete:
+      operationId: deleteRoomsRoomIdGuestsGuestId
+      tags: [Guests]
+      summary: Remove a guest
+      description: Allowed for the guest's inviter, the room owner, administrators, and the guest itself. The guest's share is deleted, so its next stream request fails.
+      parameters:
+        - $ref: '#/components/parameters/RoomID'
+        - name: guest_id
+          in: path
+          required: true
+          schema: { $ref: '#/components/schemas/Identifier' }
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '204': { description: Guest removed }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+  /rooms/{room_id}/guest/media:
+    get:
+      operationId: getRoomsRoomIdGuestMedia
+      tags: [Guests]
+      summary: Stream URLs for the tracks the room holds
+      description: |
+        Guest sessions only. Maps each track ID in the room's guest playlist (one previous track,
+        the current track and the pending queue) to a Navidrome public share stream URL. Navidrome
+        serves the audio directly and rechecks the share on every request. Refetch after a
+        `guest_media` WebSocket event.
+      parameters: [{ $ref: '#/components/parameters/RoomID' }]
+      responses:
+        '200':
+          description: Stream URLs
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [roomID, tracks]
+                properties:
+                  roomID: { $ref: '#/components/schemas/Identifier' }
+                  tracks:
+                    type: object
+                    additionalProperties: { type: string, format: uri }
+        '403': { $ref: '#/components/responses/Error' }
+  /rooms/{room_id}/guest/subsonic/{method}:
+    get:
+      operationId: getRoomsRoomIdGuestSubsonicMethod
+      tags: [Guests]
+      summary: Read-only library metadata for guests
+      description: |
+        Guest sessions only. The gateway makes the OpenSubsonic call as the configured guest
+        account, limited to the room's music folders that account can read, and returns the
+        `subsonic-response` envelope. Allowed methods: search3, getRandomSongs, getAlbumList2,
+        getAlbum, getArtists, getArtist, getSong, getMusicFolders. No media, artwork, playlists,
+        stars or user data.
+      parameters:
+        - $ref: '#/components/parameters/RoomID'
+        - name: method
+          in: path
+          required: true
+          schema: { type: string, enum: [search3, getRandomSongs, getAlbumList2, getAlbum, getArtists, getArtist, getSong, getMusicFolders] }
+      responses:
+        '200':
+          description: OpenSubsonic response envelope
+          content:
+            application/json:
+              schema: { type: object }
+        '403': { $ref: '#/components/responses/Error' }
   /rooms/{room_id}/members:
     get:
       operationId: getRoomsRoomIdMembers
@@ -467,7 +596,7 @@ paths:
       description: |
         The `ticket` query value is one-use and expires after 60 seconds. Server events are
         `snapshot`, `playback`, `queue`, `history`, `presence`, `room_updated`, `chat_message`, `chat_updated`, `wish_updated`, `wish_deleted`,
-        `update_available` (Navidrome admins only), and `error`. Payloads follow the Event schema.
+        `update_available` (Navidrome admins only), `guest_media` (guests only: refetch stream URLs), and `error`. Payloads follow the Event schema.
         Chat and wish changes contain their full objects; wish_deleted contains wishID.
       security: []
       parameters:
@@ -1138,6 +1267,37 @@ paths:
               schema:
                 type: string
                 const: no-store
+  /internal/v1/playback-report:
+    servers:
+      - url: https://music.example.test/music-room
+    post:
+      operationId: postPlaybackReport
+      tags: [Guests]
+      summary: Forward an external client's playback state
+      description: |
+        Sent by the plugin's scrobbler capability for authorized users. A member counts as playing
+        the room while the room plays and their latest report is `starting` or `playing` on a track
+        the room holds; this keeps their guests alive.
+      security: [{ pluginPairing: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, trackID, state]
+              properties:
+                username: { type: string }
+                trackID: { type: string }
+                state: { type: string, enum: [starting, playing, paused, stopped, expired] }
+                positionMs: { type: integer }
+                durationSeconds: { type: number }
+                playerID: { type: string }
+                timestamp: { type: integer }
+      responses:
+        '204': { description: Report accepted }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
   /internal/v1/plugin-sync:
     servers:
       - url: https://music.example.test/music-room
@@ -1251,6 +1411,8 @@ components:
           items: { type: integer, minimum: 1 }
         preloadNextTrack: { type: boolean, default: true }
         allowMemberSkip: { type: boolean, default: true }
+        guestsEnabled: { type: boolean, default: false }
+        guestIdleMinutes: { type: integer, minimum: 1, maximum: 20, default: 10 }
     RoomPatch:
       type: object
       additionalProperties: false
@@ -1265,6 +1427,8 @@ components:
           items: { type: integer, minimum: 1 }
         preloadNextTrack: { type: boolean }
         allowMemberSkip: { type: boolean }
+        guestsEnabled: { type: boolean }
+        guestIdleMinutes: { type: integer, minimum: 1, maximum: 20 }
     Capabilities:
       type: object
       required: [chat, stickers, statistics, rankings, achievements, uploads, onlineSources, invites, queue, history]
@@ -1295,6 +1459,8 @@ components:
           items: { type: integer }
         preloadNextTrack: { type: boolean }
         allowMemberSkip: { type: boolean }
+        guestsEnabled: { type: boolean }
+        guestIdleMinutes: { type: integer, description: Minutes a member's guests outlive the member's last playback of the room. }
         capabilities: { $ref: '#/components/schemas/Capabilities' }
         onlineCount: { type: integer, minimum: 0 }
         createdAt: { type: string, format: date-time }
@@ -1306,9 +1472,12 @@ components:
         roomID: { $ref: '#/components/schemas/Identifier' }
         username: { type: string }
         displayName: { type: string }
-        role: { type: string, enum: [owner, member] }
+        role: { type: string, enum: [owner, member, guest] }
         active: { type: boolean }
         online: { type: boolean }
+        guestID: { $ref: '#/components/schemas/Identifier' }
+        invitedBy: { type: string, description: Username of a guest's inviter. }
+        invitedByName: { type: string }
         joinedAt: { type: string, format: date-time }
         lastSeenAt: { type: string, format: date-time }
     Invite:
@@ -1317,6 +1486,7 @@ components:
       properties:
         inviteID: { $ref: '#/components/schemas/Identifier' }
         roomID: { $ref: '#/components/schemas/Identifier' }
+        kind: { type: string, enum: [member, guest] }
         label: { type: string }
         expiresAt: { type: string, format: date-time }
         maxUses: { type: integer }
@@ -1328,11 +1498,34 @@ components:
       allOf:
         - $ref: '#/components/schemas/Invite'
         - type: object
-          required: [invite, shareURL, deepLink]
+          required: [invite, shareURL]
           properties:
             invite: { type: string, readOnly: true }
             shareURL: { type: string, format: uri }
-            deepLink: { type: string, format: uri }
+            deepLink: { type: string, format: uri, description: Member invitations only. }
+    Guest:
+      type: object
+      required: [guestID, roomID, inviteID, username, displayName, invitedBy, invitedByName, createdAt]
+      properties:
+        guestID: { $ref: '#/components/schemas/Identifier' }
+        roomID: { $ref: '#/components/schemas/Identifier' }
+        inviteID: { $ref: '#/components/schemas/Identifier' }
+        username: { type: string, description: 'Synthetic, `guest:` followed by the guest ID.' }
+        displayName: { type: string }
+        invitedBy: { type: string }
+        invitedByName: { type: string }
+        createdAt: { type: string, format: date-time }
+    GuestSession:
+      type: object
+      required: [sessionToken, expiresAt, user, guest, room, navidromeBaseURL, gatewayBaseURL]
+      properties:
+        sessionToken: { type: string, description: Bearer room session; any request extends it. }
+        expiresAt: { type: string, format: date-time }
+        user: { $ref: '#/components/schemas/User' }
+        guest: { $ref: '#/components/schemas/Guest' }
+        room: { $ref: '#/components/schemas/Room' }
+        navidromeBaseURL: { type: string, format: uri }
+        gatewayBaseURL: { type: string, format: uri }
     TrackRef:
       type: object
       required: [id, musicFolderID, title, artist, album, durationSeconds]
@@ -2214,6 +2407,7 @@ components:
           - wish_updated
           - wish_deleted
           - update_available
+          - guest_media
           - pong
           - error
         roomID:

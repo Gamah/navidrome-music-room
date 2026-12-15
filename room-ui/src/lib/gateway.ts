@@ -10,6 +10,7 @@ import type {
   QueueEntry,
   QueueMutation,
   Room,
+  RoomInvite,
   RoomSnapshot,
   TrackRef,
 } from '../types'
@@ -52,6 +53,48 @@ export class GatewayClient {
 
   clearSession(): void {
     this.session = null
+  }
+
+  setSession(session: GatewaySession): void {
+    this.session = session
+  }
+
+  async redeemGuest(roomID: string, invite: string, displayName: string): Promise<GatewaySession & { room: Room }> {
+    const session = await this.request<GatewaySession & { room: Room }>('/guests/redeem', {
+      method: 'POST',
+      body: { roomID, invite, displayName },
+      authenticated: false,
+    })
+    this.session = session
+    return session
+  }
+
+  guestMedia(roomID: string): Promise<{ tracks: Record<string, string> }> {
+    return this.request(`/rooms/${encodeURIComponent(roomID)}/guest/media`)
+  }
+
+  guestSubsonic(roomID: string, method: string, parameters: URLSearchParams): Promise<Record<string, any>> {
+    return this.request(`/rooms/${encodeURIComponent(roomID)}/guest/subsonic/${encodeURIComponent(method)}?${parameters}`)
+  }
+
+  invites(roomID: string): Promise<{ invites: RoomInvite[] }> {
+    return this.request(`/rooms/${encodeURIComponent(roomID)}/invites`)
+  }
+
+  createGuestInvite(roomID: string): Promise<RoomInvite> {
+    return this.request(`/rooms/${encodeURIComponent(roomID)}/invites`, { method: 'POST', body: { kind: 'guest' } })
+  }
+
+  revokeInvite(roomID: string, inviteID: string): Promise<void> {
+    return this.request(`/rooms/${encodeURIComponent(roomID)}/invites/${encodeURIComponent(inviteID)}`, { method: 'DELETE' })
+  }
+
+  removeGuest(roomID: string, guestID: string): Promise<void> {
+    return this.request(`/rooms/${encodeURIComponent(roomID)}/guests/${encodeURIComponent(guestID)}`, { method: 'DELETE' })
+  }
+
+  endAllGuests(roomID: string): Promise<{ endedGuests: number; revokedInvites: number }> {
+    return this.request(`/rooms/${encodeURIComponent(roomID)}/guests`, { method: 'DELETE' })
   }
 
   async exchange(proof: NavidromeProof): Promise<GatewaySession> {

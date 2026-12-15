@@ -1,7 +1,7 @@
 {
   "name": "Navidrome Music Room",
   "author": "MusicMate Contributors",
-  "version": "1.4.0",
+  "version": "1.4.0-guest.1",
   "description": "Create, share and join synchronized Web or MusicMate listening rooms. Open Website below to manage rooms and QR codes.",
   "website": "/music-room/admin/",
   "config": {
@@ -90,7 +90,7 @@
   },
   "permissions": {
     "users": {
-      "reason": "Synchronize only the Navidrome users explicitly authorized by an administrator."
+      "reason": "Synchronize only the Navidrome users explicitly authorized by an administrator, and forward their playback state (never scrobbles) so their room guests stay while they listen."
     },
     "scheduler": {
       "reason": "Refresh the authorized user list and gateway lease every 30 seconds."
