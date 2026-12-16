@@ -27,7 +27,10 @@ watch(() => props.open, open => { if (open) { copied.value = false; copiedGuest.
 <template>
   <RoomDialog :open="open" :title="t('shareRoom')" @close="emit('close')">
     <p>{{ t(store.invitation ? 'shareInviteHint' : 'shareMemberHint') }}</p>
-    <div class="share-address">{{ shareURL }}</div>
+    <div class="share-link">
+      <div class="share-address">{{ shareURL }}</div>
+      <button class="secondary-button" @click="copy"><i aria-hidden="true" class="mdi mdi-content-copy" />{{ t(copied ? 'copied' : 'copy') }}</button>
+    </div>
     <section v-if="store.myGuestShareURL" class="guest-share">
       <h3>{{ t('guestLinkTitle') }}</h3>
       <p>{{ t('guestInviteHint', { minutes: store.room?.guestIdleMinutes || 10 }) }}</p>
@@ -36,7 +39,6 @@ watch(() => props.open, open => { if (open) { copied.value = false; copiedGuest.
     </section>
     <p v-if="store.error" class="media-error" role="alert">{{ errorText(store.errorCode) }}</p><div class="dialog-actions">
       <a v-if="store.canManage && !store.invitation" class="secondary-button" :href="store.adminURL">{{ t('admin') }}</a>
-      <button class="secondary-button" @click="copy"><i aria-hidden="true" class="mdi mdi-content-copy" />{{ t(copied ? 'copied' : 'copy') }}</button>
       <a v-if="store.deepLink" class="primary-button" :href="store.deepLink">{{ t('musicMate') }}</a>
     </div>
   </RoomDialog>
