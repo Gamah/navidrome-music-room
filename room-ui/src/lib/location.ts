@@ -38,16 +38,6 @@ export function guestLinkFromHash(hash = window.location.hash): string {
   return new URLSearchParams(hash.replace(/^#/, '')).get('guest')?.trim() || ''
 }
 
-// setHashParam sets or clears one parameter of the address bar's hash.
-export function setHashParam(key: string, value: string, location = window.location, history = window.history): void {
-  const params = new URLSearchParams(location.hash.replace(/^#/, ''))
-  if ((params.get(key) || '') === value) return
-  if (value) params.set(key, value)
-  else params.delete(key)
-  const hash = params.toString()
-  history.replaceState(null, '', `${location.pathname}${location.search}${hash ? `#${hash}` : ''}`)
-}
-
 export function clearInvitation(location = window.location, history = window.history): void {
   if (!location.hash) return
   history.replaceState(null, '', `${location.pathname}${location.search}`)

@@ -268,10 +268,9 @@ paths:
       tags: [Guests]
       summary: Join a room as an anonymous guest
       description: |
-        Unauthenticated. Give exactly one of `link`, a member's guest link code (the `#guest=`
-        parameter), or `invite`, a member invitation token. The response is a room session bound
-        to that member, or to the invitation's creator (the room owner if the creator is not an
-        active member). An invitation is not used up by guests. The guest has no Navidrome account and never receives Navidrome
+        Unauthenticated. `link` is a member's guest link code (from `/join/guest/{code}`, which
+        redirects to the room with it as `#guest=`); the response is a room session bound to that
+        member. The guest has no Navidrome account and never receives Navidrome
         credentials. An empty display name gets a random adjective-noun-number name; a chosen name
         may not equal a member's username or display name or another guest's name.
       parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
@@ -282,11 +281,10 @@ paths:
           application/json:
             schema:
               type: object
-              required: [roomID]
+              required: [roomID, link]
               properties:
                 roomID: { $ref: '#/components/schemas/Identifier' }
                 link: { type: string, pattern: '^[0-9A-Za-z]{10}$' }
-                invite: { type: string, minLength: 32, maxLength: 128 }
                 displayName: { type: string, maxLength: 32 }
       responses:
         '200':
@@ -302,16 +300,16 @@ paths:
     get:
       operationId: getRoomsRoomIdGuestLink
       tags: [Guests]
-      summary: The caller's guest link token for this room
+      summary: The caller's guest link for this room
       description: |
-        Room members only, when the room allows guests. Clients put it on the room URL as
-        `#guest=`; a visitor with no Navidrome login who opens that URL joins as the member's
-        guest. The token is stable until guests are turned off or ended, which changes every
-        member's token.
+        Room members only, when the room allows guests. A visitor with no Navidrome login who
+        opens `shareURL` joins as the member's guest; the members-only room link is separate.
+        The code is stable until guests are turned off or ended, which changes every member's
+        code.
       parameters: [{ $ref: '#/components/parameters/RoomID' }]
       responses:
         '200':
-          description: Guest link token
+          description: Guest link
           content:
             application/json:
               schema:

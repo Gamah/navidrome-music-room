@@ -58,12 +58,10 @@ export class GatewayClient {
     this.session = session
   }
 
-  // redeemGuest joins through a member's guest link code or, failing that, a
-  // member invitation token.
-  async redeemGuest(roomID: string, entry: { link: string } | { invite: string }, displayName: string): Promise<GatewaySession & { room: Room }> {
+  async redeemGuest(roomID: string, link: string, displayName: string): Promise<GatewaySession & { room: Room }> {
     const session = await this.request<GatewaySession & { room: Room }>('/guests/redeem', {
       method: 'POST',
-      body: { roomID, ...entry, displayName },
+      body: { roomID, link, displayName },
       authenticated: false,
     })
     this.session = session

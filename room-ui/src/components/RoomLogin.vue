@@ -26,7 +26,7 @@ async function submit(): Promise<void> {
         <label><span>{{ t('password') }}</span><span class="field-wrap"><i aria-hidden="true" class="mdi mdi-lock-outline" /><input v-model="password" :type="showPassword ? 'text' : 'password'" autocomplete="current-password" required /><button type="button" class="icon-button" :aria-label="t(showPassword ? 'hidePassword' : 'showPassword')" @click="showPassword = !showPassword"><i aria-hidden="true" :class="showPassword ? 'mdi mdi-eye-off-outline' : 'mdi mdi-eye-outline'" /></button></span></label>
         <p v-if="store.error" class="inline-error" role="alert">{{ errorText(store.errorCode) }}</p>
         <button class="primary-button login-button" type="submit" :disabled="submitting"><span v-if="store.busy" class="spinner" />{{ t(store.busy ? 'loading' : 'login') }}</button>
-        <button v-if="(store.guestLink || (store.invitation && !store.invitationGuestsOff)) && store.roomID" class="secondary-button" type="button" @click="store.phase = 'guest'">{{ t('guestJoinInstead') }}</button>
+        <button v-if="store.guestLink && store.roomID" class="secondary-button" type="button" @click="store.phase = 'guest'">{{ t('guestJoinInstead') }}</button>
       </form>
     </section>
   </main>

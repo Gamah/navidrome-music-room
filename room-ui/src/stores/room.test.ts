@@ -532,7 +532,7 @@ describe('guests', () => {
     expect(store.phase).toBe('guest')
 
     await store.joinAsGuest(' Sunny ')
-    expect(redeem).toHaveBeenCalledWith('0123456789abcdef0123456789abcdef', { link: 'guest-token' }, 'Sunny')
+    expect(redeem).toHaveBeenCalledWith('0123456789abcdef0123456789abcdef', 'guest-token', 'Sunny')
     expect(store.phase).toBe('ready')
     expect(store.isGuest).toBe(true)
     expect(metadata).toHaveBeenCalledWith('0123456789abcdef0123456789abcdef', 'getMusicFolders', expect.any(URLSearchParams))
@@ -548,7 +548,7 @@ describe('guests', () => {
     expect(store.isSoloMode).toBe(false)
   })
 
-  it('lets a logged-in member through a guest link and gives them their own', async () => {
+  it('lets a logged-in member through a guest link as themselves, and gives them their own', async () => {
     vi.stubGlobal('WebSocket', class extends EventTarget { static OPEN = 1; readyState = 1; close() { this.readyState = 3 } })
     localStorage.setItem('username', 'listener')
     localStorage.setItem('subsonic-salt', 'abcdef')
@@ -571,10 +571,12 @@ describe('guests', () => {
     expect(store.phase).toBe('ready')
     expect(store.isGuest).toBe(false)
     expect(redeem).not.toHaveBeenCalled()
-    await vi.waitFor(() => expect(store.myGuestLink).toBe('member-token'))
+    // The guest link is only offered in the share dialog, never put in the address bar.
+    expect(link).not.toHaveBeenCalled()
+    await store.loadGuestLink()
     expect(link).toHaveBeenCalledWith('0123456789abcdef0123456789abcdef')
-    expect(window.location.hash).toBe('#guest=member-token')
     expect(store.myGuestShareURL).toBe('https://music.example/music-room/join/guest/member-token')
+    expect(window.location.hash).toBe('#guest=inviter-token')
   })
 
   it('offers the guest prompt to a visitor with no login', async () => {
@@ -582,17 +584,6 @@ describe('guests', () => {
     store.configure({ roomID: '0123456789abcdef0123456789abcdef', gatewayPrefix: '/music-room', invitation: '', guestLink: 'inviter-token' })
     await store.start()
     expect(store.phase).toBe('guest')
-  })
-
-  it('lets a visitor with no login use a member invitation as a guest, or log in when guests are off', async () => {
-    const redeem = vi.spyOn(GatewayClient.prototype, 'redeemGuest').mockRejectedValue(new GatewayError('off', 403, 'guests_disabled'))
-    const store = useRoomStore()
-    store.configure({ roomID: '0123456789abcdef0123456789abcdef', gatewayPrefix: '/music-room', invitation: 'member-invite', guestLink: '' })
-    await store.start()
-    expect(store.phase).toBe('guest')
-    await store.joinAsGuest('')
-    expect(redeem).toHaveBeenCalledWith('0123456789abcdef0123456789abcdef', { invite: 'member-invite' }, '')
-    expect(store.phase).toBe('login')
   })
 
   it('ends the visit when the gateway refuses the guest, and redeems again after a stale reload', async () => {

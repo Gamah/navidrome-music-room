@@ -184,19 +184,6 @@ func TestGuestLifecycle(t *testing.T) {
 		t.Fatalf("unknown short guest link: %d", missing.StatusCode)
 	}
 
-	// A member invitation also admits a visitor with no account, as its
-	// creator's guest, without using up the invitation.
-	var invite domain.Invite
-	f.expectJSON(t, "POST", roomPath+"/invites", admin, map[string]any{"maxUses": 1}, 201, &invite)
-	var viaInvite guestRedeem
-	f.expectJSON(t, "POST", "/api/v1/guests/redeem", "", map[string]any{"roomID": room.RoomID, "invite": invite.Invite}, 200, &viaInvite)
-	if viaInvite.Guest.InvitedBy == "" || viaInvite.Guest.InvitedBy == "member" {
-		t.Fatalf("invitation guest is not bound to its creator: %#v", viaInvite.Guest)
-	}
-	f.expectJSON(t, "POST", "/api/v1/invites/redeem", f.exchange(t, "member2"), map[string]any{"roomID": room.RoomID, "invite": invite.Invite}, 200, nil)
-	f.expectJSON(t, "POST", "/api/v1/guests/redeem", "", map[string]any{"roomID": room.RoomID, "link": link, "invite": invite.Invite}, 400, nil)
-	f.expectJSON(t, "DELETE", roomPath+"/guests/"+viaInvite.Guest.GuestID, admin, nil, 204, nil)
-
 	redeemGuest(t, f, room.RoomID, link, "member", 409)
 	guest := redeemGuest(t, f, room.RoomID, link, "", 200)
 	if guest.Guest.InvitedBy != "member" || !strings.HasPrefix(guest.User.Username, domain.GuestUsernamePrefix) || guest.Guest.DisplayName == "" {

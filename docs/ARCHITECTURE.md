@@ -95,11 +95,12 @@ times are derived from those counters and supporting history/audit records.
 
 Guests are opt-in per room and require a gateway guest account
 (`MUSIC_ROOM_GUEST_USERNAME`/`MUSIC_ROOM_GUEST_PASSWORD`, a non-admin Navidrome user
-outside the plugin allowlist). Each member's room link carries a guest code,
-`#guest=`: ten base62 characters of an HMAC of the room, the member and the room's
-`guest_link_epoch`, keyed by `secrets/guest-link-key` in the data directory.
-`guest_links` maps each code's SHA-256 to its room, member and epoch, so the short form
-`/join/guest/{code}` can redirect to the room. Signed-in visitors ignore it; a visitor
+outside the plugin allowlist). Each member has a guest link, `/join/guest/{code}`,
+separate from the members-only room link. The code is ten base62 characters of an HMAC
+of the room, the member and the room's `guest_link_epoch`, keyed by
+`secrets/guest-link-key` in the data directory. `guest_links` maps each code's SHA-256
+to its room, member and epoch, so the link can redirect to the room with the code as
+`#guest=`. Signed-in visitors ignore the code; a visitor
 with no login redeems it at `/guests/redeem`, which creates an in-memory guest bound to
 that member. Ending all guests or turning guests off bumps the epoch, which changes
 every member's token. Nothing else about guests is persisted, and a gateway restart ends them all and deletes the shares
