@@ -13,8 +13,8 @@
 
 | Threat | Control |
 |---|---|
-| Anonymous or removed user joins | Members: Navidrome proof + current plugin allowlist on every session use. Guests (opt-in per room): an unguessable per-member guest token on the room link (HMAC keyed by a gateway secret), bound to that member, who must stay allowlisted, an active member, and in the room while it plays; ended on removal, the room kill switch or turning guests off (both also change every token), or gateway restart |
-| Guest reaches the library | A guest's media is a Navidrome share of the room's guest playlist (previous, current and pending tracks), owned by a dedicated non-admin account; Navidrome rechecks the share on every stream request. Metadata calls are an allowlist of read-only methods, limited to the room's folders. Guest additions are rate-limited per guest and per inviter |
+| Anonymous or removed user joins | Members: Navidrome proof + current plugin allowlist on every session use. Guests (opt-in per room): a per-member 10-character guest code (about 59 bits, from an HMAC keyed by a gateway secret; lookups share the invitation rate limit), bound to that member, who must stay allowlisted, an active member, and in the room while it plays; ended on removal, the room kill switch or turning guests off (both also change every token), or gateway restart |
+| Guest reaches the library | A guest's media is a Navidrome share of the room's guest playlist (previous, current and pending tracks), owned by a dedicated non-admin account; Navidrome rechecks the share on every stream request. Metadata calls are an allowlist of read-only methods, limited to the room's folders. Each guest has the same personal queue limit as a member |
 | Client chooses an internal upstream (SSRF) | Gateway has one configured Navidrome URL; client URLs are ignored |
 | Invitation leaks into logs | HTTPS link stores secret after `#`; gateway stores only SHA-256 |
 | Long-lived token in WebSocket URL | One-use 60-second ticket bound to room and session |

@@ -80,6 +80,8 @@ export const useRoomStore = defineStore('room', () => {
   const guestLink = ref('')
   // myGuestLink is this member's guest token for the room link they share.
   const myGuestLink = ref('')
+  // myGuestShareURL is the short /join/guest/{code} form of the same link.
+  const myGuestShareURL = ref('')
   const listeningMode = ref<ListeningMode>('together')
   const isSoloMode = computed(() => listeningMode.value === 'solo')
   const soloOnlySession = ref(false)
@@ -2150,12 +2152,14 @@ export const useRoomStore = defineStore('room', () => {
   // address bar, so the room URL a member copies from anywhere brings guests.
   async function loadGuestLink(): Promise<void> {
     let link = ''
+    let shareURL = ''
     if (gateway && canInviteGuests.value) {
-      try { link = (await gateway.guestLink(roomID.value)).guestLink }
+      try { ({ guestLink: link, shareURL } = await gateway.guestLink(roomID.value)) }
       catch { /* The room link then works for members only. */ }
     }
     if (isGuest.value) return
     myGuestLink.value = link
+    myGuestShareURL.value = shareURL
     try { setHashParam('guest', link) } catch { /* Not in a browser. */ }
   }
   watch(() => canInviteGuests.value && room.value?.roomID, () => { void loadGuestLink() })
@@ -2454,7 +2458,7 @@ export const useRoomStore = defineStore('room', () => {
     favorites, playlists, selectedPlaylist,
     favoritesLoading, room, self, playback, queue, history, members, currentTrack,
     canManage, onlineCount, queueRemaining, deepLink, configure, start, login,
-    isGuest, guestLink, myGuestLink, canInviteGuests, joinAsGuest, loadGuestLink, canRemoveGuest, removeGuest, endAllGuests, enterRoom, startSoloFromLobby, openLobby, refreshAvailableRooms,
+    isGuest, guestLink, myGuestLink, myGuestShareURL, canInviteGuests, joinAsGuest, loadGuestLink, canRemoveGuest, removeGuest, endAllGuests, enterRoom, startSoloFromLobby, openLobby, refreshAvailableRooms,
     setListeningMode, adoptCurrentRoomTrackForSolo, cycleSoloRepeatMode, playSoloNow, openSendToTogether, closeSendToTogether, sendToTogether, reportPresence, actOnMemberTrack,
     refreshSnapshot, browseCatalog, searchCatalog, selectCatalogSection, returnToCatalog, loadSongPage, loadRandomLuckySongs,
     openAlbum, openArtist, openAlbumPopover, closeAlbumPopover, openCatalogPlaylist, openSmartMix, queueSmartMix, loadFavorites,

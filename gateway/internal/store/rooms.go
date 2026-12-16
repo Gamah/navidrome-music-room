@@ -157,6 +157,9 @@ func (s *Store) RevokeGuestLinks(ctx context.Context, roomID, actor string) erro
 	if count, _ := result.RowsAffected(); count == 0 {
 		return domain.NewError(404, "room_not_found", "Room was not found")
 	}
+	if _, err := s.db.ExecContext(ctx, "DELETE FROM guest_links WHERE room_id = ?", roomID); err != nil {
+		return err
+	}
 	_ = s.Audit(ctx, actor, roomID, "guest_links.revoked", nil)
 	return nil
 }
@@ -334,3 +337,22 @@ VALUES (?, ?, ?, ?, ?)`, unixMillis(time.Now().UTC()), username, roomID, action,
 }
 
 func NormalizeName(value string) string { return strings.Join(strings.Fields(value), " ") }
+
+// SaveGuestLink records which member a guest link code belongs to. Only the
+// code's hash is stored; the gateway can derive the code again.
+func (s *Store) SaveGuestLink(ctx context.Context, codeHash, roomID, username string, epoch int64) error {
+	_, err := s.db.ExecContext(ctx, `
+INSERT OR IGNORE INTO guest_links(code_hash, room_id, username, epoch, created_unix_ms) VALUES (?, ?, ?, ?, ?)`,
+		codeHash, roomID, username, epoch, unixMillis(time.Now().UTC()))
+	return err
+}
+
+// GuestLink returns the room, member and epoch a guest link code was made for.
+func (s *Store) GuestLink(ctx context.Context, codeHash string) (roomID, username string, epoch int64, err error) {
+	err = s.db.QueryRowContext(ctx, "SELECT room_id, username, epoch FROM guest_links WHERE code_hash = ?", codeHash).
+		Scan(&roomID, &username, &epoch)
+	if isNotFound(err) {
+		err = domain.NewError(404, "guest_link_invalid", "Guest link is invalid")
+	}
+	return roomID, username, epoch, err
+}

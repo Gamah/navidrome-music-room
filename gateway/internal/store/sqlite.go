@@ -224,6 +224,19 @@ ALTER TABLE invites DROP COLUMN kind;
 ALTER TABLE rooms ADD COLUMN guest_link_epoch INTEGER NOT NULL DEFAULT 0;
 `,
 	},
+	{
+		version: 8,
+		name:    "guest_short_links",
+		sql: `
+CREATE TABLE guest_links (
+    code_hash TEXT PRIMARY KEY,
+    room_id TEXT NOT NULL REFERENCES rooms(room_id) ON DELETE CASCADE,
+    username TEXT NOT NULL COLLATE NOCASE,
+    epoch INTEGER NOT NULL,
+    created_unix_ms INTEGER NOT NULL
+);
+`,
+	},
 }
 
 func Open(ctx context.Context, databasePath, dataDir string) (*Store, error) {

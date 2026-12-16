@@ -9,6 +9,8 @@ const store = useRoomStore()
 const { t, errorText } = useI18n()
 const copied = ref(false)
 const shareURL = computed(() => {
+  // The short guest link also brings signed-in members in as themselves.
+  if (store.myGuestShareURL && !store.invitation) return store.myGuestShareURL
   const url = new URL(window.location.href)
   const params = new URLSearchParams()
   if (store.invitation) params.set('invite', store.invitation)

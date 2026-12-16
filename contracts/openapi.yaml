@@ -283,7 +283,7 @@ paths:
               required: [roomID, link]
               properties:
                 roomID: { $ref: '#/components/schemas/Identifier' }
-                link: { type: string, minLength: 43, maxLength: 43 }
+                link: { type: string, pattern: '^[0-9A-Za-z]{10}$' }
                 displayName: { type: string, maxLength: 32 }
       responses:
         '200':
@@ -313,9 +313,10 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [guestLink]
+                required: [guestLink, shareURL]
                 properties:
-                  guestLink: { type: string, minLength: 43, maxLength: 43 }
+                  guestLink: { type: string, pattern: '^[0-9A-Za-z]{10}$' }
+                  shareURL: { type: string, format: uri, description: 'Short form, `/join/guest/{code}`, which redirects to the room URL with `#guest=`.' }
         '403': { $ref: '#/components/responses/Error' }
         '503': { $ref: '#/components/responses/Error' }
   /rooms/{room_id}/guests:

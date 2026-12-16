@@ -253,7 +253,7 @@ func TestCollaborativeMigrationPreservesExistingRoom(t *testing.T) {
 		t.Fatalf("skip setting did not persist: %+v %v", room, err)
 	}
 	summary, err := storage.Diagnostics(t.Context())
-	if err != nil || summary.SchemaVersion != 7 {
+	if err != nil || summary.SchemaVersion != 8 {
 		t.Fatalf("migration version: %+v %v", summary, err)
 	}
 	for _, table := range []string{"chat_messages", "room_wishes", "member_stats"} {

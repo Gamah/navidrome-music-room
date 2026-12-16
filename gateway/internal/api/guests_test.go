@@ -162,8 +162,27 @@ func TestGuestLifecycle(t *testing.T) {
 		t.Fatalf("guest links are not per member: %q", link)
 	}
 	// A guest link cannot make a member.
-	f.expectJSON(t, "POST", "/api/v1/invites/redeem", f.exchange(t, "member2"), map[string]any{"roomID": room.RoomID, "invite": link}, 404, nil)
+	f.expectJSON(t, "POST", "/api/v1/invites/redeem", f.exchange(t, "member2"), map[string]any{"roomID": room.RoomID, "invite": link}, 400, nil)
 	redeemGuest(t, f, room.RoomID, strings.Repeat("A", guestLinkLength), "", 404)
+
+	// The short link redirects to the room with the code in the fragment.
+	noFollow := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	short, err := noFollow.Get(f.server.URL + "/join/guest/" + link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	short.Body.Close()
+	if short.StatusCode != 303 || short.Header.Get("Location") != "../"+room.RoomID+"/#guest="+link {
+		t.Fatalf("short guest link redirect: %d %q", short.StatusCode, short.Header.Get("Location"))
+	}
+	missing, err := noFollow.Get(f.server.URL + "/join/guest/" + strings.Repeat("A", guestLinkLength))
+	if err != nil {
+		t.Fatal(err)
+	}
+	missing.Body.Close()
+	if missing.StatusCode != 404 {
+		t.Fatalf("unknown short guest link: %d", missing.StatusCode)
+	}
 
 	redeemGuest(t, f, room.RoomID, link, "member", 409)
 	guest := redeemGuest(t, f, room.RoomID, link, "", 200)

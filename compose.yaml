@@ -47,7 +47,7 @@ services:
     build:
       context: .
       args:
-        VERSION: ${MUSIC_ROOM_VERSION:-1.4.0-guest.3}
+        VERSION: ${MUSIC_ROOM_VERSION:-1.4.0-guest.4}
     user: "${PUID:-1000}:${PGID:-1000}"
     restart: unless-stopped
     depends_on:
@@ -72,7 +72,7 @@ services:
       MUSIC_ROOM_TRUST_PROXY: "true"
       MUSIC_ROOM_GUEST_USERNAME: ${MUSIC_ROOM_GUEST_USERNAME:-}
       MUSIC_ROOM_GUEST_PASSWORD: ${MUSIC_ROOM_GUEST_PASSWORD:-}
-      MUSIC_ROOM_VERSION: ${MUSIC_ROOM_VERSION:-1.4.0-guest.3}
+      MUSIC_ROOM_VERSION: ${MUSIC_ROOM_VERSION:-1.4.0-guest.4}
       TZ: ${TZ:-UTC}
     volumes:
       - ${NAVIDROME_PLUGINS_PATH:-./data/plugins}:/plugins

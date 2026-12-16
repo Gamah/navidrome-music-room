@@ -76,7 +76,7 @@ export class GatewayClient {
     return this.request(`/rooms/${encodeURIComponent(roomID)}/guest/subsonic/${encodeURIComponent(method)}?${parameters}`)
   }
 
-  guestLink(roomID: string): Promise<{ guestLink: string }> {
+  guestLink(roomID: string): Promise<{ guestLink: string; shareURL: string }> {
     return this.request(`/rooms/${encodeURIComponent(roomID)}/guest-link`)
   }
 

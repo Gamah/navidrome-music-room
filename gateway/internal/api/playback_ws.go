@@ -143,11 +143,6 @@ func (s *Server) enqueueTrack(w http.ResponseWriter, r *http.Request, session do
 	var track domain.NavidromeTrackRef
 	var err error
 	if session.Guest != nil {
-		if !s.guestAddLimiter.Allow(session.Guest.GuestID) || !s.inviterLimiter.Allow(strings.ToLower(session.Guest.InvitedBy)) {
-			w.Header().Set("Retry-After", "60")
-			writeError(w, domain.NewError(429, "guest_add_rate_limited", "Too many guest additions; try again shortly"))
-			return
-		}
 		track, err = s.broker.ValidateTrack(r.Context(), ref)
 	} else {
 		track, err = s.sessions.ValidateTrack(r.Context(), session, ref)

@@ -270,7 +270,6 @@ error.guests_unconfigured|The room server has no guest account set up.|房间服
 error.guest_name_taken|That name is already in use here.|这个名字已被使用。|這個名字已被使用。|その名前は使用中です。|Ese nombre ya está en uso.|Ce nom est déjà utilisé.|Dieser Name ist bereits vergeben.
 error.guest_inviter_unavailable|The member who invited you can no longer have guests.|邀请你的成员已无法接待访客。|邀請你的成員已無法接待訪客。|招待したメンバーはゲストを迎えられなくなりました。|El miembro que te invitó ya no puede tener invitados.|Le membre qui vous a invité ne peut plus avoir d’invités.|Das einladende Mitglied kann keine Gäste mehr haben.
 error.guest_forbidden|Guests cannot do this.|访客无法执行此操作。|訪客無法執行此操作。|ゲストはこの操作をできません。|Los invitados no pueden hacer esto.|Les invités ne peuvent pas faire cela.|Gäste können das nicht tun.
-error.guest_add_rate_limited|You are adding songs too quickly. Wait a few minutes.|点歌太频繁，请稍等几分钟。|點歌太頻繁，請稍等幾分鐘。|追加が速すぎます。数分お待ちください。|Añades canciones demasiado rápido. Espera unos minutos.|Vous ajoutez trop vite. Patientez quelques minutes.|Du fügst zu schnell hinzu. Warte ein paar Minuten.
 error.network|Connection failed. Please retry.|连接失败，请重试。|連線失敗，請重試。|接続に失敗しました。再試行してください。|Error de conexión. Reinténtalo.|Échec de connexion. Réessayez.|Verbindung fehlgeschlagen. Bitte erneut versuchen.
 modeTogether|Listen together|一起听|一起聽|一緒に聴く|Escuchar juntos|Écouter ensemble|Gemeinsam hören
 modeSolo|Solo|自己听|自己聽|ソロ再生|Modo solo|En solo|Allein hören

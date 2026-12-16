@@ -560,7 +560,7 @@ describe('guests', () => {
     vi.spyOn(GatewayClient.prototype, 'join').mockResolvedValue({ room: initial.room })
     vi.spyOn(GatewayClient.prototype, 'snapshot').mockResolvedValue(initial)
     vi.spyOn(GatewayClient.prototype, 'websocketTicket').mockResolvedValue({ webSocketURL: 'ws://localhost/socket', expiresAt: '' })
-    const link = vi.spyOn(GatewayClient.prototype, 'guestLink').mockResolvedValue({ guestLink: 'member-token' })
+    const link = vi.spyOn(GatewayClient.prototype, 'guestLink').mockResolvedValue({ guestLink: 'member-token', shareURL: 'https://music.example/music-room/join/guest/member-token' })
     const redeem = vi.spyOn(GatewayClient.prototype, 'redeemGuest')
     vi.spyOn(SubsonicClient.prototype, 'folders').mockResolvedValue([{ id: 7, name: 'Library' }])
     vi.spyOn(SubsonicClient.prototype, 'browse').mockResolvedValue({ songs: [], albums: [], artists: [] })
@@ -574,6 +574,7 @@ describe('guests', () => {
     await vi.waitFor(() => expect(store.myGuestLink).toBe('member-token'))
     expect(link).toHaveBeenCalledWith('0123456789abcdef0123456789abcdef')
     expect(window.location.hash).toBe('#guest=member-token')
+    expect(store.myGuestShareURL).toBe('https://music.example/music-room/join/guest/member-token')
   })
 
   it('offers the guest prompt to a visitor with no login', async () => {

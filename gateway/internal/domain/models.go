@@ -68,25 +68,25 @@ func FreeCapabilities() RoomCapabilities {
 }
 
 type Room struct {
-	AllowMemberSkip  bool             `json:"allowMemberSkip"`
-	RoomID           string           `json:"roomID"`
-	Name             string           `json:"name"`
-	OwnerUsername    string           `json:"ownerUsername"`
-	OwnerDisplayName string           `json:"ownerDisplayName"`
-	Status           string           `json:"status"`
-	QueueLimit       int              `json:"queueLimit"`
-	PlaybackMode     string           `json:"playbackMode"`
-	MusicFolderIDs   []int            `json:"musicFolderIDs"`
-	PreloadNextTrack bool             `json:"preloadNextTrack"`
-	GuestsEnabled    bool             `json:"guestsEnabled"`
-	GuestIdleMinutes int              `json:"guestIdleMinutes"`
+	AllowMemberSkip  bool   `json:"allowMemberSkip"`
+	RoomID           string `json:"roomID"`
+	Name             string `json:"name"`
+	OwnerUsername    string `json:"ownerUsername"`
+	OwnerDisplayName string `json:"ownerDisplayName"`
+	Status           string `json:"status"`
+	QueueLimit       int    `json:"queueLimit"`
+	PlaybackMode     string `json:"playbackMode"`
+	MusicFolderIDs   []int  `json:"musicFolderIDs"`
+	PreloadNextTrack bool   `json:"preloadNextTrack"`
+	GuestsEnabled    bool   `json:"guestsEnabled"`
+	GuestIdleMinutes int    `json:"guestIdleMinutes"`
 	// GuestLinkEpoch is mixed into every member's guest link; bumping it
 	// invalidates them all.
 	GuestLinkEpoch int64            `json:"-"`
-	Capabilities     RoomCapabilities `json:"capabilities"`
-	OnlineCount      int              `json:"onlineCount"`
-	CreatedAt        time.Time        `json:"createdAt"`
-	UpdatedAt        time.Time        `json:"updatedAt"`
+	Capabilities   RoomCapabilities `json:"capabilities"`
+	OnlineCount    int              `json:"onlineCount"`
+	CreatedAt      time.Time        `json:"createdAt"`
+	UpdatedAt      time.Time        `json:"updatedAt"`
 }
 
 type Member struct {

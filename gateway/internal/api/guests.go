@@ -5,7 +5,6 @@ import (
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
-	"encoding/base64"
 	"errors"
 	"fmt"
 	"math/big"
@@ -164,7 +163,7 @@ func (s *Server) redeemGuest(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	if domain.ValidateID(input.RoomID) != nil || len(input.Link) != guestLinkLength {
+	if domain.ValidateID(input.RoomID) != nil || !validGuestLink(input.Link) {
 		writeError(w, domain.NewError(400, "guest_link_invalid", "Guest link is invalid"))
 		return
 	}
@@ -272,31 +271,92 @@ func (s *Server) redeemGuest(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// guestLinkLength is the length of a guest link token: an unpadded base64url
-// HMAC-SHA256.
-const guestLinkLength = 43
+// guestLinkLength is the length of a guest link code: base62 from an
+// HMAC-SHA256, about 59 bits.
+const guestLinkLength = 10
 
-// guestLink is the token a member's room link carries so that a visitor with
-// no Navidrome login joins as that member's guest. It is derived, not stored:
-// bumping the room's guest link epoch changes every member's link.
+const base62 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+
+// guestLink is the code that lets a visitor with no Navidrome login join as a
+// member's guest. It is derived, not stored: bumping the room's guest link
+// epoch changes every member's code.
 func (s *Server) guestLink(room domain.Room, username string) string {
 	mac := hmac.New(sha256.New, []byte(s.config.GuestLinkKey))
 	fmt.Fprintf(mac, "guest-link\x00%s\x00%s\x00%d", room.RoomID, strings.ToLower(username), room.GuestLinkEpoch)
-	return base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
+	value := new(big.Int).SetBytes(mac.Sum(nil))
+	base := big.NewInt(int64(len(base62)))
+	digit := new(big.Int)
+	code := make([]byte, guestLinkLength)
+	for index := range code {
+		value.DivMod(value, base, digit)
+		code[index] = base62[digit.Int64()]
+	}
+	return string(code)
 }
 
-// guestLinkOwner returns the active member whose guest link this is.
-func (s *Server) guestLinkOwner(ctx context.Context, room domain.Room, link string) (string, error) {
-	members, err := s.store.ListMembers(ctx, room.RoomID)
+func validGuestLink(code string) bool {
+	if len(code) != guestLinkLength {
+		return false
+	}
+	for _, char := range code {
+		if !strings.ContainsRune(base62, char) {
+			return false
+		}
+	}
+	return true
+}
+
+// resolveGuestLink returns the room and member a guest link code admits
+// guests for, while that code is current.
+func (s *Server) resolveGuestLink(ctx context.Context, code string) (domain.Room, string, error) {
+	invalid := domain.NewError(404, "guest_link_invalid", "Guest link is invalid")
+	if !validGuestLink(code) {
+		return domain.Room{}, "", invalid
+	}
+	roomID, username, epoch, err := s.store.GuestLink(ctx, domain.TokenHash(code))
+	if err != nil {
+		return domain.Room{}, "", err
+	}
+	room, err := s.store.GetRoom(ctx, roomID)
+	if err != nil {
+		return domain.Room{}, "", invalid
+	}
+	if epoch != room.GuestLinkEpoch || !hmac.Equal([]byte(s.guestLink(room, username)), []byte(code)) {
+		return domain.Room{}, "", invalid
+	}
+	return room, username, nil
+}
+
+// guestLinkOwner returns the member whose guest link this is for the room.
+func (s *Server) guestLinkOwner(ctx context.Context, room domain.Room, code string) (string, error) {
+	linked, username, err := s.resolveGuestLink(ctx, code)
 	if err != nil {
 		return "", err
 	}
-	for _, member := range members {
-		if member.Active && hmac.Equal([]byte(s.guestLink(room, member.Username)), []byte(link)) {
-			return member.Username, nil
-		}
+	if linked.RoomID != room.RoomID {
+		return "", domain.NewError(404, "guest_link_invalid", "Guest link is invalid")
 	}
-	return "", domain.NewError(404, "guest_link_invalid", "Guest link is invalid")
+	return username, nil
+}
+
+// redirectGuestLink sends a short guest link, /join/guest/{code}, to its room
+// with the code in the fragment.
+func (s *Server) redirectGuestLink(w http.ResponseWriter, r *http.Request) {
+	if !s.inviteLimiter.Allow(s.rateLimitPrincipal(r)) {
+		w.Header().Set("Retry-After", "60")
+		http.Error(w, "Too many requests", http.StatusTooManyRequests)
+		return
+	}
+	code := r.PathValue("code")
+	room, _, err := s.resolveGuestLink(r.Context(), code)
+	if err != nil {
+		http.Error(w, "This guest link is invalid or has ended.", http.StatusNotFound)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	// Relative, so reverse-proxy prefixes such as /music-room are kept.
+	w.Header().Set("Location", "../"+room.RoomID+"/#guest="+code)
+	w.WriteHeader(http.StatusSeeOther)
 }
 
 // getGuestLink gives a member the guest token to put on the room link they share.
@@ -318,8 +378,16 @@ func (s *Server) getGuestLink(w http.ResponseWriter, r *http.Request) {
 		writeError(w, domain.NewError(503, "guests_unconfigured", "The gateway has no guest account configured"))
 		return
 	}
+	code := s.guestLink(room, member.Username)
+	if err := s.store.SaveGuestLink(r.Context(), domain.TokenHash(code), room.RoomID, member.Username, room.GuestLinkEpoch); err != nil {
+		writeError(w, err)
+		return
+	}
+	share := *s.config.GatewayPublic
+	share.Path = strings.TrimRight(share.Path, "/") + "/join/guest/" + code
+	share.RawQuery, share.Fragment = "", ""
 	w.Header().Set("Cache-Control", "no-store")
-	writeJSON(w, http.StatusOK, map[string]string{"guestLink": s.guestLink(room, member.Username)})
+	writeJSON(w, http.StatusOK, map[string]string{"guestLink": code, "shareURL": share.String()})
 }
 
 // eligibleInviter returns the inviter's membership while they may still have

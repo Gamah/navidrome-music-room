@@ -37,8 +37,6 @@ type Server struct {
 	mutationLimiter *rateLimiter
 	inviteLimiter   *rateLimiter
 	chatLimiter     *rateLimiter
-	guestAddLimiter *rateLimiter
-	inviterLimiter  *rateLimiter
 	guests          *guestRegistry
 	broker          *auth.GuestBroker
 	updateChecks    chan struct{}
@@ -61,7 +59,6 @@ func NewServer(cfg config.Config, storage *store.Store, sessions *auth.SessionMa
 		mutationLimiter: newRateLimiter(120, time.Minute), inviteLimiter: newRateLimiter(30, time.Minute),
 		chatLimiter: newRateLimiter(20, time.Minute), updateChecks: make(chan struct{}, 1),
 		idempotency: newIdempotencyCache(15*time.Minute, 2048), updater: updater,
-		guestAddLimiter: newRateLimiter(10, 10*time.Minute), inviterLimiter: newRateLimiter(30, 10*time.Minute),
 		guests: newGuestRegistry(), broker: broker,
 	}
 	server.hub = realtime.NewHub(cfg.EmptyRoomPauseDelay, server.pauseForEmpty, logger)
@@ -100,6 +97,7 @@ func (s *Server) routes() {
 	s.mux.Handle("GET /assets/", roomui.Handler())
 	s.mux.HandleFunc("GET /join/{room_id}", s.redirectRoomUI)
 	s.mux.Handle("GET /join/{room_id}/", roomui.Handler())
+	s.mux.HandleFunc("GET /join/guest/{code}", s.redirectGuestLink)
 	s.mux.HandleFunc("GET /api/v1/discovery", s.discovery)
 	s.mux.HandleFunc("POST /internal/v1/plugin-sync", s.pluginSync)
 	s.mux.HandleFunc("POST /api/v1/auth/exchange", s.authExchange)
