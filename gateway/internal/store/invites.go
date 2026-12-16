@@ -156,3 +156,24 @@ ON CONFLICT(room_id, username) DO UPDATE SET
 	}
 	return s.GetMember(ctx, roomID, user.Username)
 }
+
+// ValidInvite returns a usable invitation without consuming a use. A visitor
+// with no Navidrome account who opens it joins as its creator's guest.
+func (s *Store) ValidInvite(ctx context.Context, roomID, tokenHash string) (domain.Invite, error) {
+	invite, err := scanInvite(s.db.QueryRowContext(ctx, `
+SELECT invite_id, room_id, label, expires_unix_ms, max_uses, use_count, revoked_unix_ms, created_by, created_unix_ms
+FROM invites WHERE room_id = ? AND token_hash = ?`, roomID, tokenHash))
+	switch {
+	case isNotFound(err):
+		return domain.Invite{}, domain.NewError(404, "invite_invalid", "Invitation is invalid")
+	case err != nil:
+		return domain.Invite{}, err
+	case invite.RevokedAt != nil:
+		return domain.Invite{}, domain.NewError(410, "invite_revoked", "Invitation has been revoked")
+	case !invite.ExpiresAt.After(time.Now().UTC()):
+		return domain.Invite{}, domain.NewError(410, "invite_expired", "Invitation has expired")
+	case invite.UseCount >= invite.MaxUses:
+		return domain.Invite{}, domain.NewError(410, "invite_exhausted", "Invitation has reached its use limit")
+	}
+	return invite, nil
+}

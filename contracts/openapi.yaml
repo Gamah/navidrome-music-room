@@ -268,8 +268,10 @@ paths:
       tags: [Guests]
       summary: Join a room as an anonymous guest
       description: |
-        Unauthenticated. `link` is a member's guest link token (the `#guest=` parameter of the room
-        URL they shared); the response is a room session bound to that member. The guest has no Navidrome account and never receives Navidrome
+        Unauthenticated. Give exactly one of `link`, a member's guest link code (the `#guest=`
+        parameter), or `invite`, a member invitation token. The response is a room session bound
+        to that member, or to the invitation's creator (the room owner if the creator is not an
+        active member). An invitation is not used up by guests. The guest has no Navidrome account and never receives Navidrome
         credentials. An empty display name gets a random adjective-noun-number name; a chosen name
         may not equal a member's username or display name or another guest's name.
       parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
@@ -280,10 +282,11 @@ paths:
           application/json:
             schema:
               type: object
-              required: [roomID, link]
+              required: [roomID]
               properties:
                 roomID: { $ref: '#/components/schemas/Identifier' }
                 link: { type: string, pattern: '^[0-9A-Za-z]{10}$' }
+                invite: { type: string, minLength: 32, maxLength: 128 }
                 displayName: { type: string, maxLength: 32 }
       responses:
         '200':

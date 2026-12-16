@@ -236,7 +236,7 @@ Open **Room Information** for listening statistics, Top DJs/Listeners/Chatters/A
 
 ### Guests
 
-With guests allowed, the link a member shares carries that member's guest code: **Share** gives the short form, `/join/guest/<code>`, and the room URL in the address bar carries the same code. Anyone who opens it signed in to Navidrome joins as themselves; anyone else picks a name, or gets a random one, and joins as "guest of" that member. Guests hear the room, search the library, add songs (each guest has the same personal queue limit as a member) and chat. They cannot control playback, listen solo, see artwork, or use favorites.
+With guests allowed, the link a member shares carries that member's guest code: **Share** gives the short form, `/join/guest/<code>`, and the room URL in the address bar carries the same code. Anyone who opens it signed in to Navidrome joins as themselves; anyone else picks a name, or gets a random one, and joins as "guest of" that member. Admin Console invitations work the same way: a visitor without an account joins as the guest of whoever made the invitation (the owner, if that person is not in the room), and guests do not use up the invitation. Guests hear the room, search the library, add songs (each guest has the same personal queue limit as a member) and chat. They cannot control playback, listen solo, see artwork, or use favorites.
 
 A guest leaves when:
 

@@ -145,7 +145,8 @@ func (s *Server) guestRoomMember(session domain.Session, roomID string) (domain.
 
 type redeemGuestRequest struct {
 	RoomID      string `json:"roomID"`
-	Link        string `json:"link"`
+	Link        string `json:"link,omitempty"`
+	Invite      string `json:"invite,omitempty"`
 	DisplayName string `json:"displayName"`
 }
 
@@ -163,7 +164,8 @@ func (s *Server) redeemGuest(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	if domain.ValidateID(input.RoomID) != nil || !validGuestLink(input.Link) {
+	if domain.ValidateID(input.RoomID) != nil || (input.Link == "") == (input.Invite == "") ||
+		(input.Link != "" && !validGuestLink(input.Link)) || (input.Invite != "" && (len(input.Invite) < 32 || len(input.Invite) > 128)) {
 		writeError(w, domain.NewError(400, "guest_link_invalid", "Guest link is invalid"))
 		return
 	}
@@ -191,7 +193,21 @@ func (s *Server) redeemGuest(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	inviterName, err := s.guestLinkOwner(r.Context(), room, input.Link)
+	var inviterName string
+	if input.Link != "" {
+		inviterName, err = s.guestLinkOwner(r.Context(), room, input.Link)
+	} else {
+		var invite domain.Invite
+		invite, err = s.store.ValidInvite(r.Context(), room.RoomID, domain.TokenHash(input.Invite))
+		inviterName = invite.CreatedBy
+		if err == nil {
+			if _, creatorErr := s.eligibleInviter(r.Context(), room.RoomID, inviterName); creatorErr != nil {
+				// An administrator may invite from the console without being in
+				// the room; their invitation's guests belong to the owner.
+				inviterName = room.OwnerUsername
+			}
+		}
+	}
 	if err != nil {
 		writeError(w, err)
 		return

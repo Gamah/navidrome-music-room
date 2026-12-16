@@ -80,6 +80,7 @@ export const useRoomStore = defineStore('room', () => {
   const guestLink = ref('')
   // myGuestLink is this member's guest token for the room link they share.
   const myGuestLink = ref('')
+  const invitationGuestsOff = ref(false)
   // myGuestShareURL is the short /join/guest/{code} form of the same link.
   const myGuestShareURL = ref('')
   const listeningMode = ref<ListeningMode>('together')
@@ -316,7 +317,7 @@ export const useRoomStore = defineStore('room', () => {
     // members open the same link their guests do.
     if (roomID.value && readGuestSession() && await resumeGuest()) return
     if (!proof.value) {
-      phase.value = roomID.value && guestLink.value ? 'guest' : 'login'
+      phase.value = roomID.value && (guestLink.value || invitation.value) ? 'guest' : 'login'
       return
     }
     await enterWithProof(proof.value)
@@ -354,20 +355,26 @@ export const useRoomStore = defineStore('room', () => {
   }
 
   async function joinAsGuest(name: string): Promise<void> {
-    if (!gateway || !guestLink.value) return
+    if (!gateway || !(guestLink.value || invitation.value)) return
     busy.value = true
     error.value = ''
     errorCode.value = ''
     try {
       const displayName = name.trim()
-      const redeemed = await gateway.redeemGuest(roomID.value, guestLink.value, displayName)
+      const entry = guestLink.value ? { link: guestLink.value } : { invite: invitation.value }
+      const redeemed = await gateway.redeemGuest(roomID.value, entry, displayName)
       try { if (displayName) localStorage.setItem(guestNameStorageKey, displayName) } catch { /* Name is only a convenience. */ }
       const { room: _room, ...guestSession } = redeemed
       session.value = guestSession
       storeGuestSession(guestSession)
       await enterAsGuest()
     } catch (cause) {
-      fail(cause, cause instanceof GatewayError ? cause.code : 'join_failed', 'guest')
+      const code = cause instanceof GatewayError ? cause.code : 'join_failed'
+      if (code === 'guests_disabled' && !guestLink.value) {
+        // An invitation to a room without guests is for members only.
+        invitationGuestsOff.value = true
+        phase.value = 'login'
+      } else fail(cause, code, 'guest')
     } finally {
       busy.value = false
     }
@@ -2458,7 +2465,7 @@ export const useRoomStore = defineStore('room', () => {
     favorites, playlists, selectedPlaylist,
     favoritesLoading, room, self, playback, queue, history, members, currentTrack,
     canManage, onlineCount, queueRemaining, deepLink, configure, start, login,
-    isGuest, guestLink, myGuestLink, myGuestShareURL, canInviteGuests, joinAsGuest, loadGuestLink, canRemoveGuest, removeGuest, endAllGuests, enterRoom, startSoloFromLobby, openLobby, refreshAvailableRooms,
+    isGuest, guestLink, myGuestLink, myGuestShareURL, invitationGuestsOff, canInviteGuests, joinAsGuest, loadGuestLink, canRemoveGuest, removeGuest, endAllGuests, enterRoom, startSoloFromLobby, openLobby, refreshAvailableRooms,
     setListeningMode, adoptCurrentRoomTrackForSolo, cycleSoloRepeatMode, playSoloNow, openSendToTogether, closeSendToTogether, sendToTogether, reportPresence, actOnMemberTrack,
     refreshSnapshot, browseCatalog, searchCatalog, selectCatalogSection, returnToCatalog, loadSongPage, loadRandomLuckySongs,
     openAlbum, openArtist, openAlbumPopover, closeAlbumPopover, openCatalogPlaylist, openSmartMix, queueSmartMix, loadFavorites,
