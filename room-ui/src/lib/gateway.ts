@@ -10,7 +10,6 @@ import type {
   QueueEntry,
   QueueMutation,
   Room,
-  RoomInvite,
   RoomSnapshot,
   TrackRef,
 } from '../types'
@@ -59,10 +58,10 @@ export class GatewayClient {
     this.session = session
   }
 
-  async redeemGuest(roomID: string, invite: string, displayName: string): Promise<GatewaySession & { room: Room }> {
+  async redeemGuest(roomID: string, link: string, displayName: string): Promise<GatewaySession & { room: Room }> {
     const session = await this.request<GatewaySession & { room: Room }>('/guests/redeem', {
       method: 'POST',
-      body: { roomID, invite, displayName },
+      body: { roomID, link, displayName },
       authenticated: false,
     })
     this.session = session
@@ -77,23 +76,15 @@ export class GatewayClient {
     return this.request(`/rooms/${encodeURIComponent(roomID)}/guest/subsonic/${encodeURIComponent(method)}?${parameters}`)
   }
 
-  invites(roomID: string): Promise<{ invites: RoomInvite[] }> {
-    return this.request(`/rooms/${encodeURIComponent(roomID)}/invites`)
-  }
-
-  createGuestInvite(roomID: string): Promise<RoomInvite> {
-    return this.request(`/rooms/${encodeURIComponent(roomID)}/invites`, { method: 'POST', body: { kind: 'guest' } })
-  }
-
-  revokeInvite(roomID: string, inviteID: string): Promise<void> {
-    return this.request(`/rooms/${encodeURIComponent(roomID)}/invites/${encodeURIComponent(inviteID)}`, { method: 'DELETE' })
+  guestLink(roomID: string): Promise<{ guestLink: string }> {
+    return this.request(`/rooms/${encodeURIComponent(roomID)}/guest-link`)
   }
 
   removeGuest(roomID: string, guestID: string): Promise<void> {
     return this.request(`/rooms/${encodeURIComponent(roomID)}/guests/${encodeURIComponent(guestID)}`, { method: 'DELETE' })
   }
 
-  endAllGuests(roomID: string): Promise<{ endedGuests: number; revokedInvites: number }> {
+  endAllGuests(roomID: string): Promise<{ endedGuests: number }> {
     return this.request(`/rooms/${encodeURIComponent(roomID)}/guests`, { method: 'DELETE' })
   }
 

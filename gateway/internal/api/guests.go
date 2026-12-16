@@ -2,8 +2,12 @@ package api
 
 import (
 	"context"
+	"crypto/hmac"
 	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
 	"errors"
+	"fmt"
 	"math/big"
 	"net/http"
 	"slices"
@@ -142,7 +146,7 @@ func (s *Server) guestRoomMember(session domain.Session, roomID string) (domain.
 
 type redeemGuestRequest struct {
 	RoomID      string `json:"roomID"`
-	Invite      string `json:"invite"`
+	Link        string `json:"link"`
 	DisplayName string `json:"displayName"`
 }
 
@@ -160,8 +164,8 @@ func (s *Server) redeemGuest(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	if domain.ValidateID(input.RoomID) != nil || len(input.Invite) < 32 || len(input.Invite) > 128 {
-		writeError(w, domain.NewError(400, "invite_invalid", "Invitation payload is invalid"))
+	if domain.ValidateID(input.RoomID) != nil || len(input.Link) != guestLinkLength {
+		writeError(w, domain.NewError(400, "guest_link_invalid", "Guest link is invalid"))
 		return
 	}
 	name, err := normalizeGuestName(input.DisplayName)
@@ -188,12 +192,12 @@ func (s *Server) redeemGuest(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	invite, err := s.store.RedeemGuestInvite(r.Context(), room.RoomID, domain.TokenHash(input.Invite))
+	inviterName, err := s.guestLinkOwner(r.Context(), room, input.Link)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	inviter, err := s.eligibleInviter(r.Context(), room.RoomID, invite.CreatedBy)
+	inviter, err := s.eligibleInviter(r.Context(), room.RoomID, inviterName)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -236,7 +240,7 @@ func (s *Server) redeemGuest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	guest := domain.Guest{
-		GuestID: guestID, RoomID: room.RoomID, InviteID: invite.InviteID, Username: domain.GuestUsernamePrefix + guestID,
+		GuestID: guestID, RoomID: room.RoomID, Username: domain.GuestUsernamePrefix + guestID,
 		DisplayName: name, InvitedBy: inviter.Username, InvitedByName: inviter.DisplayName, ShareID: shareID,
 		CreatedAt: time.Now().UTC(),
 	}
@@ -259,13 +263,63 @@ func (s *Server) redeemGuest(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	_ = s.store.Audit(r.Context(), inviter.Username, room.RoomID, "guest.joined", map[string]string{"guestID": guestID, "inviteID": invite.InviteID, "displayName": name})
+	_ = s.store.Audit(r.Context(), inviter.Username, room.RoomID, "guest.joined", map[string]string{"guestID": guestID, "displayName": name})
 	s.broadcastPresence(r, room.RoomID)
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusOK, map[string]any{
 		"sessionToken": token, "expiresAt": session.ExpiresAt, "user": session.User, "guest": guest, "room": room,
 		"navidromeBaseURL": s.sessions.NavidromePublic(), "gatewayBaseURL": s.sessions.GatewayPublic(),
 	})
+}
+
+// guestLinkLength is the length of a guest link token: an unpadded base64url
+// HMAC-SHA256.
+const guestLinkLength = 43
+
+// guestLink is the token a member's room link carries so that a visitor with
+// no Navidrome login joins as that member's guest. It is derived, not stored:
+// bumping the room's guest link epoch changes every member's link.
+func (s *Server) guestLink(room domain.Room, username string) string {
+	mac := hmac.New(sha256.New, []byte(s.config.GuestLinkKey))
+	fmt.Fprintf(mac, "guest-link\x00%s\x00%s\x00%d", room.RoomID, strings.ToLower(username), room.GuestLinkEpoch)
+	return base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
+}
+
+// guestLinkOwner returns the active member whose guest link this is.
+func (s *Server) guestLinkOwner(ctx context.Context, room domain.Room, link string) (string, error) {
+	members, err := s.store.ListMembers(ctx, room.RoomID)
+	if err != nil {
+		return "", err
+	}
+	for _, member := range members {
+		if member.Active && hmac.Equal([]byte(s.guestLink(room, member.Username)), []byte(link)) {
+			return member.Username, nil
+		}
+	}
+	return "", domain.NewError(404, "guest_link_invalid", "Guest link is invalid")
+}
+
+// getGuestLink gives a member the guest token to put on the room link they share.
+func (s *Server) getGuestLink(w http.ResponseWriter, r *http.Request) {
+	session, room, member, err := s.requireRoomAccess(r, false)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if session.Guest != nil || member == nil {
+		writeError(w, domain.NewError(403, "room_member_required", "Only room members can invite guests"))
+		return
+	}
+	if !room.GuestsEnabled {
+		writeError(w, domain.NewError(403, "guests_disabled", "Guests are disabled in this room"))
+		return
+	}
+	if !s.broker.Enabled() {
+		writeError(w, domain.NewError(503, "guests_unconfigured", "The gateway has no guest account configured"))
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, map[string]string{"guestLink": s.guestLink(room, member.Username)})
 }
 
 // eligibleInviter returns the inviter's membership while they may still have
@@ -412,8 +466,8 @@ func (s *Server) removeGuest(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// endAllGuests is the room's kill switch: every guest ends and every guest
-// invitation is revoked, so the links cannot be reused.
+// endAllGuests is the room's kill switch: every guest ends and every member's
+// guest link changes, so the old links cannot be reused.
 func (s *Server) endAllGuests(w http.ResponseWriter, r *http.Request) {
 	session, room, _, err := s.requireRoomAccess(r, false)
 	if err != nil {
@@ -424,22 +478,13 @@ func (s *Server) endAllGuests(w http.ResponseWriter, r *http.Request) {
 		writeError(w, domain.NewError(403, "room_manager_required", "Room owner or Navidrome administrator permission is required"))
 		return
 	}
-	invites, err := s.store.ListInvites(r.Context(), room.RoomID)
-	if err != nil {
+	if err := s.store.RevokeGuestLinks(r.Context(), room.RoomID, session.User.Username); err != nil {
 		writeError(w, err)
 		return
 	}
-	revoked := 0
-	for _, invite := range invites {
-		if invite.Kind == domain.InviteGuest && invite.RevokedAt == nil {
-			if err := s.store.RevokeInvite(r.Context(), room.RoomID, invite.InviteID, session.User.Username); err == nil {
-				revoked++
-			}
-		}
-	}
 	ended := s.endGuestsWhere(r.Context(), "killed", func(guest domain.Guest) bool { return guest.RoomID == room.RoomID })
-	_ = s.store.Audit(r.Context(), session.User.Username, room.RoomID, "guest.killed", map[string]int{"guests": ended, "invites": revoked})
-	writeJSON(w, http.StatusOK, map[string]int{"endedGuests": ended, "revokedInvites": revoked})
+	_ = s.store.Audit(r.Context(), session.User.Username, room.RoomID, "guest.killed", map[string]int{"guests": ended})
+	writeJSON(w, http.StatusOK, map[string]int{"endedGuests": ended})
 }
 
 // guestMedia gives a guest the stream URL of every track their share holds:

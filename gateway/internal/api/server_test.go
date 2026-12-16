@@ -61,7 +61,7 @@ func newAPIFixture(t *testing.T) apiFixture {
 	cfg := config.Config{
 		ListenAddress: ":0", DataDir: dir, DatabasePath: filepath.Join(dir, "rooms.sqlite3"),
 		NavidromeInternal: internal, NavidromePublic: navidromePublic, GatewayPublic: gatewayPublic,
-		PluginPairingToken: pairing, Version: "test", ReleaseRepository: "mythezone/navidrome-music-room",
+		PluginPairingToken: pairing, GuestLinkKey: "test-guest-link-key-0123456789abcdef", Version: "test", ReleaseRepository: "mythezone/navidrome-music-room",
 		CosignBinary: "cosign", SigstoreTrustedRoot: filepath.Join(dir, "trusted-root.json"),
 		UpdateIdentity: "https://github.com/mythezone/navidrome-music-room/.github/workflows/release.yml@refs/tags/.*",
 		PluginLease:    90 * time.Second, ExistingGrace: time.Minute, SessionTTL: 15 * time.Minute,

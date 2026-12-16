@@ -11,7 +11,6 @@ import (
 )
 
 type createInviteRequest struct {
-	Kind      string     `json:"kind,omitempty"`
 	Label     string     `json:"label"`
 	ExpiresAt *time.Time `json:"expiresAt,omitempty"`
 	MaxUses   int        `json:"maxUses"`
@@ -30,14 +29,13 @@ type updatePresenceRequest struct {
 }
 
 func (s *Server) listInvites(w http.ResponseWriter, r *http.Request) {
-	session, room, member, err := s.requireRoomAccess(r, false)
+	session, room, _, err := s.requireRoomAccess(r, false)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	manager := requireManager(session, room) == nil
-	if !manager && (session.Guest != nil || member == nil) {
-		writeError(w, domain.NewError(403, "room_manager_required", "Room owner or Navidrome administrator permission is required"))
+	if err := requireManager(session, room); err != nil {
+		writeError(w, err)
 		return
 	}
 	invites, err := s.store.ListInvites(r.Context(), room.RoomID)
@@ -45,56 +43,17 @@ func (s *Server) listInvites(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	if !manager {
-		// Members see only the guest invitations they made.
-		own := invites[:0]
-		for _, invite := range invites {
-			if invite.Kind == domain.InviteGuest && domain.EqualUsername(invite.CreatedBy, session.User.Username) {
-				own = append(own, invite)
-			}
-		}
-		invites = own
-	}
 	writeJSON(w, 200, map[string]any{"invites": invites})
 }
 
 func (s *Server) createInvite(w http.ResponseWriter, r *http.Request) {
-	session, room, member, err := s.requireRoomAccess(r, false)
+	session, room, _, err := s.requireRoomAccess(r, false)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	var input createInviteRequest
-	if err := decodeJSON(w, r, &input); err != nil {
+	if err := requireManager(session, room); err != nil {
 		writeError(w, err)
-		return
-	}
-	kind := strings.ToLower(strings.TrimSpace(input.Kind))
-	if kind == "" {
-		kind = domain.InviteMember
-	}
-	switch kind {
-	case domain.InviteMember:
-		if err := requireManager(session, room); err != nil {
-			writeError(w, err)
-			return
-		}
-	case domain.InviteGuest:
-		// Any member may bring guests; the guests are bound to them.
-		if session.Guest != nil || member == nil {
-			writeError(w, domain.NewError(403, "room_member_required", "Only room members can invite guests"))
-			return
-		}
-		if !room.GuestsEnabled {
-			writeError(w, domain.NewError(403, "guests_disabled", "Guests are disabled in this room"))
-			return
-		}
-		if !s.broker.Enabled() {
-			writeError(w, domain.NewError(503, "guests_unconfigured", "The gateway has no guest account configured"))
-			return
-		}
-	default:
-		writeError(w, domain.NewError(400, "invite_kind_invalid", "Invitation kind must be member or guest"))
 		return
 	}
 	if room.Status != domain.RoomOpen {
@@ -105,11 +64,13 @@ func (s *Server) createInvite(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
+	var input createInviteRequest
+	if err := decodeJSON(w, r, &input); err != nil {
+		writeError(w, err)
+		return
+	}
 	now := time.Now().UTC()
 	expires := now.Add(7 * 24 * time.Hour)
-	if kind == domain.InviteGuest {
-		expires = now.Add(24 * time.Hour)
-	}
 	if input.ExpiresAt != nil {
 		expires = input.ExpiresAt.UTC()
 	}
@@ -120,9 +81,6 @@ func (s *Server) createInvite(w http.ResponseWriter, r *http.Request) {
 	maxUses := input.MaxUses
 	if maxUses == 0 {
 		maxUses = 20
-		if kind == domain.InviteGuest {
-			maxUses = 10
-		}
 	}
 	if input.SingleUse {
 		maxUses = 1
@@ -142,14 +100,10 @@ func (s *Server) createInvite(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	invite := domain.Invite{
-		InviteID: inviteID, RoomID: room.RoomID, Kind: kind, Label: strings.Join(strings.Fields(input.Label), " "),
+		InviteID: inviteID, RoomID: room.RoomID, Label: strings.Join(strings.Fields(input.Label), " "),
 		ExpiresAt: expires, MaxUses: maxUses, CreatedBy: session.User.Username, CreatedAt: now, Invite: token,
 	}
-	if kind == domain.InviteGuest {
-		invite.ShareURL = s.guestInviteLink(room.RoomID, token)
-	} else {
-		invite.ShareURL, invite.DeepLink = s.inviteLinks(room.RoomID, token)
-	}
+	invite.ShareURL, invite.DeepLink = s.inviteLinks(room.RoomID, token)
 	invite, err = s.store.CreateInvite(r.Context(), invite, domain.TokenHash(token))
 	if err != nil {
 		writeError(w, err)
@@ -164,29 +118,19 @@ func (s *Server) revokeInvite(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
+	if err := requireManager(session, room); err != nil {
+		writeError(w, err)
+		return
+	}
 	inviteID := r.PathValue("invite_id")
 	if domain.ValidateID(inviteID) != nil {
 		writeError(w, domain.NewError(400, "invite_id_invalid", "Invitation ID is invalid"))
 		return
 	}
-	invite, err := s.store.GetInvite(r.Context(), room.RoomID, inviteID)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	own := session.Guest == nil && invite.Kind == domain.InviteGuest && domain.EqualUsername(invite.CreatedBy, session.User.Username)
-	if !own {
-		if err := requireManager(session, room); err != nil {
-			writeError(w, err)
-			return
-		}
-	}
 	if err := s.store.RevokeInvite(r.Context(), room.RoomID, inviteID, session.User.Username); err != nil {
 		writeError(w, err)
 		return
 	}
-	// Revoking a guest invitation ends every guest who came through it.
-	s.endGuestsWhere(r.Context(), "invite_revoked", func(guest domain.Guest) bool { return guest.InviteID == inviteID })
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -392,14 +336,6 @@ func (s *Server) roomMembers(ctx context.Context, roomID string) ([]domain.Membe
 		}
 	}
 	return append(members, s.guestMembers(roomID)...), nil
-}
-
-func (s *Server) guestInviteLink(roomID, token string) string {
-	share := *s.config.GatewayPublic
-	share.Path = strings.TrimRight(share.Path, "/") + "/join/" + roomID
-	share.RawQuery = ""
-	share.Fragment = "guest=" + token
-	return share.String()
 }
 
 func (s *Server) inviteLinks(roomID, token string) (string, string) {

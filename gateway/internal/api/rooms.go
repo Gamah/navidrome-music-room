@@ -187,6 +187,7 @@ func (s *Server) patchRoom(w http.ResponseWriter, r *http.Request) {
 	if input.PreloadNextTrack != nil {
 		room.PreloadNextTrack = *input.PreloadNextTrack
 	}
+	wereEnabled := room.GuestsEnabled
 	if input.GuestsEnabled != nil {
 		room.GuestsEnabled = *input.GuestsEnabled
 	}
@@ -201,6 +202,10 @@ func (s *Server) patchRoom(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		writeError(w, err)
 		return
+	}
+	if wereEnabled && !room.GuestsEnabled {
+		// Re-enabling guests later must not bring old links back.
+		_ = s.store.RevokeGuestLinks(r.Context(), room.RoomID, session.User.Username)
 	}
 	if !room.GuestsEnabled {
 		s.endGuestsWhere(r.Context(), "guests_disabled", func(guest domain.Guest) bool { return guest.RoomID == room.RoomID })

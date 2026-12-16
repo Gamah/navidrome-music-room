@@ -116,6 +116,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("DELETE /api/v1/rooms/{room_id}/invites/{invite_id}", s.revokeInvite)
 	s.mux.HandleFunc("POST /api/v1/invites/redeem", s.redeemInvite)
 	s.mux.HandleFunc("POST /api/v1/guests/redeem", s.redeemGuest)
+	s.mux.HandleFunc("GET /api/v1/rooms/{room_id}/guest-link", s.getGuestLink)
 	s.mux.HandleFunc("DELETE /api/v1/rooms/{room_id}/guests", s.endAllGuests)
 	s.mux.HandleFunc("DELETE /api/v1/rooms/{room_id}/guests/{guest_id}", s.removeGuest)
 	s.mux.HandleFunc("GET /api/v1/rooms/{room_id}/guest/media", s.guestMedia)

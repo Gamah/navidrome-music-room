@@ -6,7 +6,7 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ### Added
 
-- Invite guests without a Navidrome account. Rooms opt in, and the gateway needs a dedicated non-admin guest account. Each guest is bound to the member who invited them, streams the room through a Navidrome share, and leaves a set number of minutes after the room stops playing or their inviter leaves it.
+- Guests without a Navidrome account. Rooms opt in, and the gateway needs a dedicated non-admin guest account. A member's room link admits anyone not signed in as that member's guest. Each guest is bound to that member, streams the room through a Navidrome share, and leaves a set number of minutes after the room stops playing or their inviter leaves it.
 
 ## [1.4.0] - 2026-12-12
 

@@ -95,9 +95,12 @@ times are derived from those counters and supporting history/audit records.
 
 Guests are opt-in per room and require a gateway guest account
 (`MUSIC_ROOM_GUEST_USERNAME`/`MUSIC_ROOM_GUEST_PASSWORD`, a non-admin Navidrome user
-outside the plugin allowlist). A guest invitation is an `invites` row of kind `guest`;
-redeeming it creates an in-memory guest bound to the inviting member. Nothing else
-about guests is persisted, and a gateway restart ends them all and deletes the shares
+outside the plugin allowlist). Each member's room link carries a guest token,
+`#guest=`: an HMAC of the room, the member and the room's `guest_link_epoch`, keyed by
+`secrets/guest-link-key` in the data directory. Signed-in visitors ignore it; a visitor
+with no login redeems it at `/guests/redeem`, which creates an in-memory guest bound to
+that member. Ending all guests or turning guests off bumps the epoch, which changes
+every member's token. Nothing else about guests is persisted, and a gateway restart ends them all and deletes the shares
 it finds from an earlier run.
 
 Media: the gateway keeps one playlist per room, owned by the guest account, holding
@@ -131,8 +134,8 @@ SQLite lives below the plugin folder but does not share Navidrome's schema. WAL,
 - `schema_migrations`
 
 Migration v5 adds `rooms.allow_member_skip` (default `1`) and the three community
-tables. Migration v6 adds `rooms.guests_enabled` (default `0`),
-`rooms.guest_idle_minutes` (default `10`) and `invites.kind` (`member` or `guest`). Statistics, rankings, levels, and achievements are computed from the
+tables. Migration v6 adds `rooms.guests_enabled` (default `0`) and
+`rooms.guest_idle_minutes` (default `10`). Migration v7 adds `rooms.guest_link_epoch`. Statistics, rankings, levels, and achievements are computed from the
 stored records rather than duplicated in separate tables.
 
 ## Deployment model

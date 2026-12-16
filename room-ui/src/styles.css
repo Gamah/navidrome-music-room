@@ -214,11 +214,6 @@ dialog::backdrop { background: #040508cc; backdrop-filter: blur(7px); }
 .dialog .media-error { color: var(--danger); }
 .dialog-actions { flex-wrap: wrap; justify-content: flex-end; margin-top: 22px; }
 .share-address { padding: 14px; border: 1px solid var(--line); background: #101116; border-radius: 9px; font-size: 12px; color: var(--cyan); overflow-wrap: anywhere; }
-.guest-invites { display: grid; gap: 10px; margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
-.guest-invites h3 { margin: 0; font-size: 14px; }
-.guest-invite-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
-.guest-invite-list li { display: flex; align-items: center; gap: 8px; font-size: 12px; }
-.guest-invite-list li span { flex: 1; }
 .dialog-form { display: grid; gap: 15px; margin: 22px 0; }
 .dialog-form label { display: grid; gap: 8px; font-size: 13px; }
 .dialog-form input:not([type=checkbox]), .dialog-form textarea { width: 100%; }

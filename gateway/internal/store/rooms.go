@@ -14,7 +14,7 @@ import (
 const roomColumns = `
 r.room_id, r.name, r.owner_username, r.owner_display_name, r.status,
 r.queue_limit, r.playback_mode, r.music_folder_ids_json, r.preload_next_track, r.allow_member_skip,
-r.guests_enabled, r.guest_idle_minutes, r.created_unix_ms, r.updated_unix_ms`
+r.guests_enabled, r.guest_idle_minutes, r.guest_link_epoch, r.created_unix_ms, r.updated_unix_ms`
 
 type scanner interface{ Scan(...any) error }
 
@@ -26,7 +26,7 @@ func scanRoom(row scanner) (domain.Room, error) {
 	err := row.Scan(
 		&room.RoomID, &room.Name, &room.OwnerUsername, &room.OwnerDisplayName, &room.Status,
 		&room.QueueLimit, &room.PlaybackMode, &foldersJSON, &preload, &room.AllowMemberSkip,
-		&room.GuestsEnabled, &room.GuestIdleMinutes, &created, &updated,
+		&room.GuestsEnabled, &room.GuestIdleMinutes, &room.GuestLinkEpoch, &created, &updated,
 	)
 	if err != nil {
 		return domain.Room{}, err
@@ -146,6 +146,19 @@ WHERE room_id = ?`, room.Name, room.QueueLimit, room.PlaybackMode, string(folder
 	room.Capabilities = domain.FreeCapabilities()
 	_ = s.Audit(ctx, actor, room.RoomID, "room.updated", nil)
 	return room, nil
+}
+
+// RevokeGuestLinks invalidates every member's guest link for the room.
+func (s *Store) RevokeGuestLinks(ctx context.Context, roomID, actor string) error {
+	result, err := s.db.ExecContext(ctx, "UPDATE rooms SET guest_link_epoch = guest_link_epoch + 1 WHERE room_id = ?", roomID)
+	if err != nil {
+		return err
+	}
+	if count, _ := result.RowsAffected(); count == 0 {
+		return domain.NewError(404, "room_not_found", "Room was not found")
+	}
+	_ = s.Audit(ctx, actor, roomID, "guest_links.revoked", nil)
+	return nil
 }
 
 func (s *Store) SetRoomStatus(ctx context.Context, roomID, status, actor string) (domain.Room, error) {

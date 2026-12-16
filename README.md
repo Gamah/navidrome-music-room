@@ -199,7 +199,7 @@ Guests listen without a Navidrome account. Each guest is bound to the member who
 1. Turn on Navidrome sharing (`EnableSharing = true`, or `ND_ENABLESHARING=true`) and restart Navidrome.
 2. Create a Navidrome user for guests. It must **not** be an administrator, must **not** be selected in the plugin's user list, and should have no scrobbling services linked. Give it access to the libraries guests may hear.
 3. Set `MUSIC_ROOM_GUEST_USERNAME` and `MUSIC_ROOM_GUEST_PASSWORD` for the gateway (in `.env` for Compose, or `gateway.env` for systemd; keep that file private) and restart the gateway.
-4. In a room's settings, enable **Allow members to invite guests** and choose how many minutes guests stay after the room stops playing or their inviter leaves it (1–20, default 10).
+4. When creating a room in the Admin Console (or later in its settings), enable **Allow guests** and choose how many minutes guests stay after the room stops playing or their inviter leaves it (1–20, default 10).
 
 ## Use the room
 
@@ -236,14 +236,14 @@ Open **Room Information** for listening statistics, Top DJs/Listeners/Chatters/A
 
 ### Guests
 
-With guests allowed, any member can open **Share → Invite guests** to make a guest link (24 hours, 10 uses by default). Whoever opens it picks a name, or gets a random one, and joins as "guest of" that member. Guests hear the room, search the library, add songs (rate-limited) and chat. They cannot control playback, listen solo, see artwork, or use favorites.
+With guests allowed, the room link a member shares (from **Share**, or copied from the address bar) carries that member's guest token. Anyone who opens it signed in to Navidrome joins as themselves; anyone else picks a name, or gets a random one, and joins as "guest of" that member. Guests hear the room, search the library, add songs (rate-limited) and chat. They cannot control playback, listen solo, see artwork, or use favorites.
 
 A guest leaves when:
 
 - the room has not been playing with their inviter in it for the room's idle time: the inviter's room page is closed, or the room is paused or out of songs;
-- the inviter, the room owner or an administrator removes them, or the inviter revokes the link they came through;
+- the inviter, the room owner or an administrator removes them;
 - the inviter leaves the room, is removed, or loses plugin authorization;
-- the owner or an administrator uses **Remove all guests** in room settings, which also revokes every guest link;
+- the owner or an administrator uses **Remove all guests** in room settings, or turns guests off. Either changes every member's guest token, so links shared before stop admitting guests;
 - the gateway restarts. Guests are held only in memory.
 
 Removing a guest deletes their Navidrome share at once, so their next stream request fails; a track already streaming plays to its end.

@@ -527,7 +527,7 @@ describe('guests', () => {
     const metadata = vi.spyOn(GatewayClient.prototype, 'guestSubsonic').mockResolvedValue({ 'subsonic-response': { status: 'ok', musicFolders: { musicFolder: [{ id: 7, name: 'Library' }] }, randomSongs: {}, albumList2: {}, artists: {}, searchResult3: {} } })
 
     const store = useRoomStore()
-    store.configure({ roomID: '0123456789abcdef0123456789abcdef', gatewayPrefix: '/music-room', invitation: '', guestInvitation: 'guest-token' })
+    store.configure({ roomID: '0123456789abcdef0123456789abcdef', gatewayPrefix: '/music-room', invitation: '', guestLink: 'guest-token' })
     await store.start()
     expect(store.phase).toBe('guest')
 
@@ -548,13 +548,48 @@ describe('guests', () => {
     expect(store.isSoloMode).toBe(false)
   })
 
+  it('lets a logged-in member through a guest link and gives them their own', async () => {
+    vi.stubGlobal('WebSocket', class extends EventTarget { static OPEN = 1; readyState = 1; close() { this.readyState = 3 } })
+    localStorage.setItem('username', 'listener')
+    localStorage.setItem('subsonic-salt', 'abcdef')
+    localStorage.setItem('subsonic-token', '0123456789abcdef0123456789abcdef')
+    window.history.replaceState(null, '', '/music-room/join/0123456789abcdef0123456789abcdef/#guest=inviter-token')
+    const initial = roomSnapshot()
+    initial.room.guestsEnabled = true
+    vi.spyOn(GatewayClient.prototype, 'exchange').mockResolvedValue(gatewaySession())
+    vi.spyOn(GatewayClient.prototype, 'join').mockResolvedValue({ room: initial.room })
+    vi.spyOn(GatewayClient.prototype, 'snapshot').mockResolvedValue(initial)
+    vi.spyOn(GatewayClient.prototype, 'websocketTicket').mockResolvedValue({ webSocketURL: 'ws://localhost/socket', expiresAt: '' })
+    const link = vi.spyOn(GatewayClient.prototype, 'guestLink').mockResolvedValue({ guestLink: 'member-token' })
+    const redeem = vi.spyOn(GatewayClient.prototype, 'redeemGuest')
+    vi.spyOn(SubsonicClient.prototype, 'folders').mockResolvedValue([{ id: 7, name: 'Library' }])
+    vi.spyOn(SubsonicClient.prototype, 'browse').mockResolvedValue({ songs: [], albums: [], artists: [] })
+
+    const store = useRoomStore()
+    store.configure({ roomID: '0123456789abcdef0123456789abcdef', gatewayPrefix: '/music-room', invitation: '', guestLink: 'inviter-token' })
+    await store.start()
+    expect(store.phase).toBe('ready')
+    expect(store.isGuest).toBe(false)
+    expect(redeem).not.toHaveBeenCalled()
+    await vi.waitFor(() => expect(store.myGuestLink).toBe('member-token'))
+    expect(link).toHaveBeenCalledWith('0123456789abcdef0123456789abcdef')
+    expect(window.location.hash).toBe('#guest=member-token')
+  })
+
+  it('offers the guest prompt to a visitor with no login', async () => {
+    const store = useRoomStore()
+    store.configure({ roomID: '0123456789abcdef0123456789abcdef', gatewayPrefix: '/music-room', invitation: '', guestLink: 'inviter-token' })
+    await store.start()
+    expect(store.phase).toBe('guest')
+  })
+
   it('ends the visit when the gateway refuses the guest, and redeems again after a stale reload', async () => {
     vi.stubGlobal('WebSocket', class extends EventTarget { static OPEN = 1; readyState = 1; close() { this.readyState = 3 } })
     const guest = { guestID: 'g1', roomID: '0123456789abcdef0123456789abcdef', inviteID: 'i1', username: 'guest:g1', displayName: 'Sunny', invitedBy: 'listener', invitedByName: 'Listener', createdAt: '' }
     sessionStorage.setItem('nmr:guest-session:0123456789abcdef0123456789abcdef', JSON.stringify({ ...gatewaySession(), guest }))
     const media = vi.spyOn(GatewayClient.prototype, 'guestMedia').mockRejectedValue(new GatewayError('ended', 401, 'session_expired'))
     const store = useRoomStore()
-    store.configure({ roomID: '0123456789abcdef0123456789abcdef', gatewayPrefix: '/music-room', invitation: '', guestInvitation: 'guest-token' })
+    store.configure({ roomID: '0123456789abcdef0123456789abcdef', gatewayPrefix: '/music-room', invitation: '', guestLink: 'guest-token' })
     await store.start()
     expect(store.phase).toBe('guest')
     expect(sessionStorage.getItem('nmr:guest-session:0123456789abcdef0123456789abcdef')).toBeNull()

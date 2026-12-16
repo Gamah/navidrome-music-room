@@ -8,14 +8,14 @@ const saltPattern = /^[a-f\d]{6,64}$/i
 export function routeContext(
   pathname = window.location.pathname,
   hash = window.location.hash,
-): { gatewayPrefix: string; roomID: string; invitation: string; guestInvitation?: string; lobby?: boolean } {
+): { gatewayPrefix: string; roomID: string; invitation: string; guestLink?: string; lobby?: boolean } {
   const match = pathname.match(/^(.*)\/join\/([a-f\d]{32})(?:\/.*)?$/i)
   if (match) {
     return {
       gatewayPrefix: match[1]?.replace(/\/$/, '') || '',
       roomID: match[2] || '',
       invitation: invitationFromHash(hash),
-      guestInvitation: guestInvitationFromHash(hash),
+      guestLink: guestLinkFromHash(hash),
     }
   }
   if (/\/join(?:\/|$)/i.test(pathname)) {
@@ -34,8 +34,18 @@ export function invitationFromHash(hash = window.location.hash): string {
   return new URLSearchParams(hash.replace(/^#/, '')).get('invite')?.trim() || ''
 }
 
-export function guestInvitationFromHash(hash = window.location.hash): string {
+export function guestLinkFromHash(hash = window.location.hash): string {
   return new URLSearchParams(hash.replace(/^#/, '')).get('guest')?.trim() || ''
+}
+
+// setHashParam sets or clears one parameter of the address bar's hash.
+export function setHashParam(key: string, value: string, location = window.location, history = window.history): void {
+  const params = new URLSearchParams(location.hash.replace(/^#/, ''))
+  if ((params.get(key) || '') === value) return
+  if (value) params.set(key, value)
+  else params.delete(key)
+  const hash = params.toString()
+  history.replaceState(null, '', `${location.pathname}${location.search}${hash ? `#${hash}` : ''}`)
 }
 
 export function clearInvitation(location = window.location, history = window.history): void {

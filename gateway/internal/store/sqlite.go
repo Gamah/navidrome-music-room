@@ -215,6 +215,15 @@ ALTER TABLE rooms ADD COLUMN guest_idle_minutes INTEGER NOT NULL DEFAULT 10;
 ALTER TABLE invites ADD COLUMN kind TEXT NOT NULL DEFAULT 'member' CHECK (kind IN ('member', 'guest'));
 `,
 	},
+	{
+		version: 7,
+		name:    "room_guest_links",
+		sql: `
+DELETE FROM invites WHERE kind = 'guest';
+ALTER TABLE invites DROP COLUMN kind;
+ALTER TABLE rooms ADD COLUMN guest_link_epoch INTEGER NOT NULL DEFAULT 0;
+`,
+	},
 }
 
 func Open(ctx context.Context, databasePath, dataDir string) (*Store, error) {

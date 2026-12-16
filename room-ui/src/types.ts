@@ -24,27 +24,11 @@ export interface GatewaySession {
 export interface Guest {
   guestID: string
   roomID: string
-  inviteID: string
   username: string
   displayName: string
   invitedBy: string
   invitedByName: string
   createdAt: string
-}
-
-export interface RoomInvite {
-  inviteID: string
-  roomID: string
-  kind: 'member' | 'guest'
-  label: string
-  expiresAt: string
-  maxUses: number
-  useCount: number
-  revokedAt?: string
-  createdBy: string
-  createdAt: string
-  invite?: string
-  shareURL?: string
 }
 
 export interface RoomCapabilities {

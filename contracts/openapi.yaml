@@ -186,7 +186,6 @@ paths:
       operationId: getRoomsRoomIdInvites
       tags: [Invitations]
       summary: List invitation metadata without secrets
-      description: Owners and administrators see every invitation; other members see only the guest invitations they made.
       responses:
         '200':
           description: Invitations
@@ -202,11 +201,6 @@ paths:
       operationId: postRoomsRoomIdInvites
       tags: [Invitations]
       summary: Create a revocable invitation
-      description: |
-        A `member` invitation (owners and administrators) grants persistent membership. A `guest`
-        invitation (any member, when the room allows guests) admits anonymous guests bound to the
-        member who made it; it defaults to 24 hours and 10 uses, and its share URL carries the
-        secret as `#guest=`.
       parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
       requestBody:
         required: true
@@ -215,7 +209,6 @@ paths:
             schema:
               type: object
               properties:
-                kind: { type: string, enum: [member, guest], default: member }
                 label: { type: string, maxLength: 80 }
                 expiresAt: { type: string, format: date-time }
                 maxUses: { type: integer, minimum: 1, maximum: 10000, default: 20 }
@@ -231,7 +224,6 @@ paths:
       operationId: deleteRoomsRoomIdInvitesInviteId
       tags: [Invitations]
       summary: Revoke an invitation without removing existing members
-      description: Guest invitations can also be revoked by the member who made them; revoking one ends every guest who came through it.
       parameters:
         - $ref: '#/components/parameters/RoomID'
         - name: invite_id
@@ -276,8 +268,8 @@ paths:
       tags: [Guests]
       summary: Join a room as an anonymous guest
       description: |
-        Unauthenticated. Consumes one use of a guest invitation and returns a room session bound
-        to the inviting member. The guest has no Navidrome account and never receives Navidrome
+        Unauthenticated. `link` is a member's guest link token (the `#guest=` parameter of the room
+        URL they shared); the response is a room session bound to that member. The guest has no Navidrome account and never receives Navidrome
         credentials. An empty display name gets a random adjective-noun-number name; a chosen name
         may not equal a member's username or display name or another guest's name.
       parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
@@ -288,10 +280,10 @@ paths:
           application/json:
             schema:
               type: object
-              required: [roomID, invite]
+              required: [roomID, link]
               properties:
                 roomID: { $ref: '#/components/schemas/Identifier' }
-                invite: { type: string, minLength: 32, maxLength: 128 }
+                link: { type: string, minLength: 43, maxLength: 43 }
                 displayName: { type: string, maxLength: 32 }
       responses:
         '200':
@@ -300,14 +292,37 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/GuestSession' }
         '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
-        '410': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /rooms/{room_id}/guest-link:
+    get:
+      operationId: getRoomsRoomIdGuestLink
+      tags: [Guests]
+      summary: The caller's guest link token for this room
+      description: |
+        Room members only, when the room allows guests. Clients put it on the room URL as
+        `#guest=`; a visitor with no Navidrome login who opens that URL joins as the member's
+        guest. The token is stable until guests are turned off or ended, which changes every
+        member's token.
+      parameters: [{ $ref: '#/components/parameters/RoomID' }]
+      responses:
+        '200':
+          description: Guest link token
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [guestLink]
+                properties:
+                  guestLink: { type: string, minLength: 43, maxLength: 43 }
+        '403': { $ref: '#/components/responses/Error' }
         '503': { $ref: '#/components/responses/Error' }
   /rooms/{room_id}/guests:
     delete:
       operationId: deleteRoomsRoomIdGuests
       tags: [Guests]
-      summary: End every guest in the room and revoke every guest invitation
+      summary: End every guest in the room and change every member's guest link
       parameters:
         - $ref: '#/components/parameters/RoomID'
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -318,10 +333,9 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [endedGuests, revokedInvites]
+                required: [endedGuests]
                 properties:
                   endedGuests: { type: integer }
-                  revokedInvites: { type: integer }
         '403': { $ref: '#/components/responses/Error' }
   /rooms/{room_id}/guests/{guest_id}:
     delete:
@@ -1455,7 +1469,6 @@ components:
       properties:
         inviteID: { $ref: '#/components/schemas/Identifier' }
         roomID: { $ref: '#/components/schemas/Identifier' }
-        kind: { type: string, enum: [member, guest] }
         label: { type: string }
         expiresAt: { type: string, format: date-time }
         maxUses: { type: integer }
@@ -1471,14 +1484,13 @@ components:
           properties:
             invite: { type: string, readOnly: true }
             shareURL: { type: string, format: uri }
-            deepLink: { type: string, format: uri, description: Member invitations only. }
+            deepLink: { type: string, format: uri }
     Guest:
       type: object
-      required: [guestID, roomID, inviteID, username, displayName, invitedBy, invitedByName, createdAt]
+      required: [guestID, roomID, username, displayName, invitedBy, invitedByName, createdAt]
       properties:
         guestID: { $ref: '#/components/schemas/Identifier' }
         roomID: { $ref: '#/components/schemas/Identifier' }
-        inviteID: { $ref: '#/components/schemas/Identifier' }
         username: { type: string, description: 'Synthetic, `guest:` followed by the guest ID.' }
         displayName: { type: string }
         invitedBy: { type: string }

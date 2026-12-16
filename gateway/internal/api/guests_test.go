@@ -122,17 +122,19 @@ type guestRedeem struct {
 	User         domain.User  `json:"user"`
 }
 
-func guestInvite(t *testing.T, f apiFixture, roomID, token string) domain.Invite {
+func guestLink(t *testing.T, f apiFixture, roomID, token string) string {
 	t.Helper()
-	var invite domain.Invite
-	f.expectJSON(t, "POST", "/api/v1/rooms/"+roomID+"/invites", token, map[string]any{"kind": "guest"}, 201, &invite)
-	return invite
+	var link struct {
+		GuestLink string `json:"guestLink"`
+	}
+	f.expectJSON(t, "GET", "/api/v1/rooms/"+roomID+"/guest-link", token, nil, 200, &link)
+	return link.GuestLink
 }
 
-func redeemGuest(t *testing.T, f apiFixture, roomID, invite, name string, status int) guestRedeem {
+func redeemGuest(t *testing.T, f apiFixture, roomID, link, name string, status int) guestRedeem {
 	t.Helper()
 	var redeemed guestRedeem
-	f.expectJSON(t, "POST", "/api/v1/guests/redeem", "", map[string]any{"roomID": roomID, "invite": invite, "displayName": name}, status, &redeemed)
+	f.expectJSON(t, "POST", "/api/v1/guests/redeem", "", map[string]any{"roomID": roomID, "link": link, "displayName": name}, status, &redeemed)
 	return redeemed
 }
 
@@ -153,17 +155,18 @@ func TestGuestLifecycle(t *testing.T) {
 	waitFor(t, "stale share cleanup", func() bool { return !slices.Contains(f.guestNavidrome.liveShares(), "stale") })
 	roomPath := "/api/v1/rooms/" + room.RoomID
 
-	f.expectJSON(t, "POST", roomPath+"/invites", member, map[string]any{"kind": "guest"}, 403, nil)
+	f.expectJSON(t, "GET", roomPath+"/guest-link", member, nil, 403, nil)
 	f.expectJSON(t, "PATCH", roomPath, admin, map[string]any{"guestsEnabled": true}, 200, nil)
-	invite := guestInvite(t, f, room.RoomID, member)
-	if !strings.Contains(invite.ShareURL, "#guest=") || invite.Kind != domain.InviteGuest {
-		t.Fatalf("guest invite link is wrong: %#v", invite)
+	link := guestLink(t, f, room.RoomID, member)
+	if link == guestLink(t, f, room.RoomID, admin) || len(link) != guestLinkLength {
+		t.Fatalf("guest links are not per member: %q", link)
 	}
-	// A guest invitation cannot make a member, and the reverse.
-	f.expectJSON(t, "POST", "/api/v1/invites/redeem", f.exchange(t, "member2"), map[string]any{"roomID": room.RoomID, "invite": invite.Invite}, 404, nil)
+	// A guest link cannot make a member.
+	f.expectJSON(t, "POST", "/api/v1/invites/redeem", f.exchange(t, "member2"), map[string]any{"roomID": room.RoomID, "invite": link}, 404, nil)
+	redeemGuest(t, f, room.RoomID, strings.Repeat("A", guestLinkLength), "", 404)
 
-	redeemGuest(t, f, room.RoomID, invite.Invite, "member", 409)
-	guest := redeemGuest(t, f, room.RoomID, invite.Invite, "", 200)
+	redeemGuest(t, f, room.RoomID, link, "member", 409)
+	guest := redeemGuest(t, f, room.RoomID, link, "", 200)
 	if guest.Guest.InvitedBy != "member" || !strings.HasPrefix(guest.User.Username, domain.GuestUsernamePrefix) || guest.Guest.DisplayName == "" {
 		t.Fatalf("guest is not bound to the inviter: %#v", guest)
 	}
@@ -178,7 +181,7 @@ func TestGuestLifecycle(t *testing.T) {
 		t.Fatalf("guest is not listed as the member's guest: %#v", snapshot.Members)
 	}
 
-	f.expectJSON(t, "POST", roomPath+"/invites", guest.SessionToken, map[string]any{"kind": "guest"}, 403, nil)
+	f.expectJSON(t, "GET", roomPath+"/guest-link", guest.SessionToken, nil, 403, nil)
 	f.expectJSON(t, "POST", roomPath+"/playback", guest.SessionToken, map[string]any{"command": "play", "expectedRevision": 0}, 403, nil)
 	f.expectJSON(t, "POST", roomPath+"/queue/tracks", guest.SessionToken, map[string]any{"track": map[string]any{"id": "track-e2e", "musicFolderID": 1}}, 201, nil)
 	waitFor(t, "guest playlist sync", func() bool { return slices.Contains(f.guestNavidrome.tracks(), "track-e2e") })
@@ -203,19 +206,22 @@ func TestGuestLifecycle(t *testing.T) {
 		t.Fatalf("removed guest's share survives: %v", shares)
 	}
 
-	// Revoking the invitation ends its guests.
-	second := redeemGuest(t, f, room.RoomID, invite.Invite, "Pat", 200)
-	f.expectJSON(t, "DELETE", roomPath+"/invites/"+invite.InviteID, member, nil, 204, nil)
-	f.expectJSON(t, "GET", roomPath+"/snapshot", second.SessionToken, nil, 401, nil)
-	redeemGuest(t, f, room.RoomID, invite.Invite, "", 410)
-
-	// The kill switch ends every guest and revokes every guest invitation.
-	other := guestInvite(t, f, room.RoomID, member)
-	third := redeemGuest(t, f, room.RoomID, other.Invite, "", 200)
+	// The kill switch ends every guest and changes every member's link.
+	second := redeemGuest(t, f, room.RoomID, link, "Pat", 200)
 	f.expectJSON(t, "DELETE", roomPath+"/guests", member, nil, 403, nil)
 	f.expectJSON(t, "DELETE", roomPath+"/guests", admin, nil, 200, nil)
+	f.expectJSON(t, "GET", roomPath+"/snapshot", second.SessionToken, nil, 401, nil)
+	redeemGuest(t, f, room.RoomID, link, "", 404)
+
+	// Turning guests off does the same, and turning them back on keeps old links dead.
+	link = guestLink(t, f, room.RoomID, member)
+	third := redeemGuest(t, f, room.RoomID, link, "", 200)
+	f.expectJSON(t, "PATCH", roomPath, admin, map[string]any{"guestsEnabled": false}, 200, nil)
 	f.expectJSON(t, "GET", roomPath+"/snapshot", third.SessionToken, nil, 401, nil)
-	redeemGuest(t, f, room.RoomID, other.Invite, "", 410)
+	redeemGuest(t, f, room.RoomID, link, "", 403)
+	f.expectJSON(t, "PATCH", roomPath, admin, map[string]any{"guestsEnabled": true}, 200, nil)
+	redeemGuest(t, f, room.RoomID, link, "", 404)
+	redeemGuest(t, f, room.RoomID, guestLink(t, f, room.RoomID, member), "", 200)
 }
 
 func TestGuestsEndWhenInviterIdleOrRemoved(t *testing.T) {
@@ -226,8 +232,8 @@ func TestGuestsEndWhenInviterIdleOrRemoved(t *testing.T) {
 	// reports is "paused"; following the room keeps their guests regardless.
 	connection := f.connectWebSocket(t, room.RoomID, member)
 	_ = connection.WriteJSON(map[string]any{"type": "presence", "listeningMode": "together", "listeningStatus": "paused"})
-	invite := guestInvite(t, f, room.RoomID, member)
-	guest := redeemGuest(t, f, room.RoomID, invite.Invite, "", 200)
+	link := guestLink(t, f, room.RoomID, member)
+	guest := redeemGuest(t, f, room.RoomID, link, "", 200)
 	f.expectJSON(t, "POST", roomPath+"/queue/tracks", member, map[string]any{"track": map[string]any{"id": "track-e2e", "musicFolderID": 1}}, 201, nil)
 
 	backdate := func() {
@@ -256,7 +262,7 @@ func TestGuestsEndWhenInviterIdleOrRemoved(t *testing.T) {
 
 	// So does an inviter who left the room page while it plays.
 	playback("play")
-	second := redeemGuest(t, f, room.RoomID, invite.Invite, "", 200)
+	second := redeemGuest(t, f, room.RoomID, link, "", 200)
 	_ = connection.Close()
 	waitFor(t, "inviter offline", func() bool { return !f.api.hub.OnlineUsers(room.RoomID)["member"] })
 	backdate()
@@ -264,7 +270,7 @@ func TestGuestsEndWhenInviterIdleOrRemoved(t *testing.T) {
 	f.expectJSON(t, "GET", roomPath+"/snapshot", second.SessionToken, nil, 401, nil)
 
 	// Removing the inviter ends their guests at once.
-	another := redeemGuest(t, f, room.RoomID, invite.Invite, "", 200)
+	another := redeemGuest(t, f, room.RoomID, link, "", 200)
 	f.expectJSON(t, "DELETE", roomPath+"/members/member", admin, nil, 204, nil)
 	f.expectJSON(t, "GET", roomPath+"/snapshot", another.SessionToken, nil, 401, nil)
 }

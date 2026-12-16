@@ -5,7 +5,7 @@ import { t, errorText } from '../lib/i18n'
 import { eqFrequencies, eqPresets, prefersNativeAudio, readEq, type EqPreset } from '../lib/eq'
 
 import { GatewayClient, GatewayError, navidromeLogin } from '../lib/gateway'
-import { clearInvitation, readProof, storeNavidromeLogin, resourceFromURL, safeResourceURL } from '../lib/location'
+import { clearInvitation, readProof, setHashParam, storeNavidromeLogin, resourceFromURL, safeResourceURL } from '../lib/location'
 import { SubsonicClient } from '../lib/subsonic'
 import { GuestSubsonicClient } from '../lib/guestSubsonic'
 import { clamp, effectivePosition, needsHardSeek } from '../lib/sync'
@@ -24,7 +24,6 @@ import type {
   PlaybackState,
   QueueEntry,
   Room,
-  RoomInvite,
   RoomSnapshot,
   SoloRepeatMode,
   SubsonicAlbum,
@@ -78,9 +77,9 @@ export const useRoomStore = defineStore('room', () => {
   const roomID = ref('')
   const gatewayPrefix = ref('')
   const invitation = ref('')
-  const guestInvitation = ref('')
-  const guestInvites = ref<RoomInvite[]>([])
-  const lastGuestInvite = ref<RoomInvite | null>(null)
+  const guestLink = ref('')
+  // myGuestLink is this member's guest token for the room link they share.
+  const myGuestLink = ref('')
   const listeningMode = ref<ListeningMode>('together')
   const isSoloMode = computed(() => listeningMode.value === 'solo')
   const soloOnlySession = ref(false)
@@ -296,11 +295,11 @@ export const useRoomStore = defineStore('room', () => {
     return `musicmate://join?${query.toString()}`
   })
 
-  function configure(context: { roomID: string; gatewayPrefix: string; invitation: string; guestInvitation?: string; lobby?: boolean }): void {
+  function configure(context: { roomID: string; gatewayPrefix: string; invitation: string; guestLink?: string; lobby?: boolean }): void {
     roomID.value = context.roomID
     gatewayPrefix.value = context.gatewayPrefix
     invitation.value = context.invitation
-    guestInvitation.value = context.guestInvitation || ''
+    guestLink.value = context.guestLink || ''
     lobbyMode.value = Boolean(context.lobby)
     gateway = new GatewayClient(context.gatewayPrefix)
     proof.value = readProof()
@@ -311,17 +310,11 @@ export const useRoomStore = defineStore('room', () => {
       fail(new Error(errorText('room_id_invalid')), 'room_id_invalid')
       return
     }
-    if (roomID.value && (guestInvitation.value || readGuestSession())) {
-      // A guest link wins over any Navidrome login in this browser: the
-      // person opening it chose to join as the inviter's guest.
-      if (await resumeGuest()) return
-      if (guestInvitation.value) {
-        phase.value = 'guest'
-        return
-      }
-    }
+    // A guest session in this tab resumes. Otherwise a Navidrome login wins:
+    // members open the same link their guests do.
+    if (roomID.value && readGuestSession() && await resumeGuest()) return
     if (!proof.value) {
-      phase.value = 'login'
+      phase.value = roomID.value && guestLink.value ? 'guest' : 'login'
       return
     }
     await enterWithProof(proof.value)
@@ -359,13 +352,13 @@ export const useRoomStore = defineStore('room', () => {
   }
 
   async function joinAsGuest(name: string): Promise<void> {
-    if (!gateway || !guestInvitation.value) return
+    if (!gateway || !guestLink.value) return
     busy.value = true
     error.value = ''
     errorCode.value = ''
     try {
       const displayName = name.trim()
-      const redeemed = await gateway.redeemGuest(roomID.value, guestInvitation.value, displayName)
+      const redeemed = await gateway.redeemGuest(roomID.value, guestLink.value, displayName)
       try { if (displayName) localStorage.setItem(guestNameStorageKey, displayName) } catch { /* Name is only a convenience. */ }
       const { room: _room, ...guestSession } = redeemed
       session.value = guestSession
@@ -2153,32 +2146,19 @@ export const useRoomStore = defineStore('room', () => {
     const profile = await gateway.selectBadge(roomID.value, badgeID)
     memberProfiles.value[profile.username.toLowerCase()] = profile
   }
-  async function loadGuestInvites(): Promise<void> {
-    if (!gateway || !canInviteGuests.value) return
-    try {
-      const listed = await gateway.invites(roomID.value)
-      const now = Date.now()
-      guestInvites.value = (listed.invites || []).filter(invite => invite.kind === 'guest' && !invite.revokedAt &&
-        Date.parse(invite.expiresAt) > now && invite.useCount < invite.maxUses && sameUser(invite.createdBy))
-    } catch (cause) { failTransient(cause) }
+  // loadGuestLink fetches this member's guest token and puts it in the
+  // address bar, so the room URL a member copies from anywhere brings guests.
+  async function loadGuestLink(): Promise<void> {
+    let link = ''
+    if (gateway && canInviteGuests.value) {
+      try { link = (await gateway.guestLink(roomID.value)).guestLink }
+      catch { /* The room link then works for members only. */ }
+    }
+    if (isGuest.value) return
+    myGuestLink.value = link
+    try { setHashParam('guest', link) } catch { /* Not in a browser. */ }
   }
-  async function createGuestInvite(): Promise<RoomInvite | null> {
-    if (!gateway || !canInviteGuests.value) return null
-    try {
-      const invite = await gateway.createGuestInvite(roomID.value)
-      lastGuestInvite.value = invite
-      await loadGuestInvites()
-      return invite
-    } catch (cause) { failTransient(cause); return null }
-  }
-  async function revokeGuestInvite(inviteID: string): Promise<void> {
-    if (!gateway) return
-    try {
-      await gateway.revokeInvite(roomID.value, inviteID)
-      if (lastGuestInvite.value?.inviteID === inviteID) lastGuestInvite.value = null
-      await loadGuestInvites()
-    } catch (cause) { failTransient(cause) }
-  }
+  watch(() => canInviteGuests.value && room.value?.roomID, () => { void loadGuestLink() })
   function canRemoveGuest(member: Member): boolean {
     return member.role === 'guest' && !isGuest.value && (canManage.value || sameUser(member.invitedBy || ''))
   }
@@ -2191,10 +2171,9 @@ export const useRoomStore = defineStore('room', () => {
     if (!gateway || !canManage.value) return
     try {
       const result = await gateway.endAllGuests(roomID.value)
-      guestInvites.value = []
-      lastGuestInvite.value = null
       showNotice('guestsEnded', { count: result.endedGuests })
       await refreshSnapshot()
+      await loadGuestLink()
     } catch (cause) { failTransient(cause) }
   }
   async function removeMember(member: Member): Promise<void> {
@@ -2475,8 +2454,7 @@ export const useRoomStore = defineStore('room', () => {
     favorites, playlists, selectedPlaylist,
     favoritesLoading, room, self, playback, queue, history, members, currentTrack,
     canManage, onlineCount, queueRemaining, deepLink, configure, start, login,
-    isGuest, guestInvitation, guestInvites, lastGuestInvite, canInviteGuests, joinAsGuest, loadGuestInvites, createGuestInvite,
-    revokeGuestInvite, canRemoveGuest, removeGuest, endAllGuests, enterRoom, startSoloFromLobby, openLobby, refreshAvailableRooms,
+    isGuest, guestLink, myGuestLink, canInviteGuests, joinAsGuest, loadGuestLink, canRemoveGuest, removeGuest, endAllGuests, enterRoom, startSoloFromLobby, openLobby, refreshAvailableRooms,
     setListeningMode, adoptCurrentRoomTrackForSolo, cycleSoloRepeatMode, playSoloNow, openSendToTogether, closeSendToTogether, sendToTogether, reportPresence, actOnMemberTrack,
     refreshSnapshot, browseCatalog, searchCatalog, selectCatalogSection, returnToCatalog, loadSongPage, loadRandomLuckySongs,
     openAlbum, openArtist, openAlbumPopover, closeAlbumPopover, openCatalogPlaylist, openSmartMix, queueSmartMix, loadFavorites,

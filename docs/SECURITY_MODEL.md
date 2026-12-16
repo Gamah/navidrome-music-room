@@ -13,7 +13,7 @@
 
 | Threat | Control |
 |---|---|
-| Anonymous or removed user joins | Members: Navidrome proof + current plugin allowlist on every session use. Guests (opt-in per room): an unguessable guest invitation, bound to an inviting member who must stay allowlisted, an active member, and in the room while it plays; ended on removal, invitation revocation, the room kill switch, or gateway restart |
+| Anonymous or removed user joins | Members: Navidrome proof + current plugin allowlist on every session use. Guests (opt-in per room): an unguessable per-member guest token on the room link (HMAC keyed by a gateway secret), bound to that member, who must stay allowlisted, an active member, and in the room while it plays; ended on removal, the room kill switch or turning guests off (both also change every token), or gateway restart |
 | Guest reaches the library | A guest's media is a Navidrome share of the room's guest playlist (previous, current and pending tracks), owned by a dedicated non-admin account; Navidrome rechecks the share on every stream request. Metadata calls are an allowlist of read-only methods, limited to the room's folders. Guest additions are rate-limited per guest and per inviter |
 | Client chooses an internal upstream (SSRF) | Gateway has one configured Navidrome URL; client URLs are ignored |
 | Invitation leaks into logs | HTTPS link stores secret after `#`; gateway stores only SHA-256 |
@@ -40,6 +40,7 @@
 ## Known v1 limitations
 
 - Guest additions are validated as the guest account, which sees every library it is given; a guest can add a track from a library the room does not use if that account can read it. Give the guest account only the libraries guests may hear.
+- A member's guest link has no expiry or use limit, and it sits in that member's address bar and browser history. Anyone holding it can join as their guest while the member stays in the room; a guest who joins while the member is away is ended after the room's idle time. Ending all guests or turning guests off is the way to retire every link.
 - A guest share's stream token is signed by Navidrome and valid until the share is deleted or expires (24 hours, renewed while the guest stays). A guest who copies a stream URL can replay that track until then.
 
 - In-memory sessions and presence prevent horizontal gateway scaling.

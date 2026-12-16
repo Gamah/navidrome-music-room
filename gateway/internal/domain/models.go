@@ -10,9 +10,6 @@ const (
 	PlaybackPlaying = "playing"
 	PlaybackPaused  = "paused"
 
-	InviteMember = "member"
-	InviteGuest  = "guest"
-
 	RoleGuest = "guest"
 
 	QueueFIFO       = "fifo"
@@ -83,6 +80,9 @@ type Room struct {
 	PreloadNextTrack bool             `json:"preloadNextTrack"`
 	GuestsEnabled    bool             `json:"guestsEnabled"`
 	GuestIdleMinutes int              `json:"guestIdleMinutes"`
+	// GuestLinkEpoch is mixed into every member's guest link; bumping it
+	// invalidates them all.
+	GuestLinkEpoch int64            `json:"-"`
 	Capabilities     RoomCapabilities `json:"capabilities"`
 	OnlineCount      int              `json:"onlineCount"`
 	CreatedAt        time.Time        `json:"createdAt"`
@@ -116,7 +116,6 @@ type MemberListeningState struct {
 type Invite struct {
 	InviteID  string     `json:"inviteID"`
 	RoomID    string     `json:"roomID"`
-	Kind      string     `json:"kind"`
 	Label     string     `json:"label"`
 	ExpiresAt time.Time  `json:"expiresAt"`
 	MaxUses   int        `json:"maxUses"`
@@ -246,7 +245,6 @@ type RoomPermissions struct {
 type Guest struct {
 	GuestID       string    `json:"guestID"`
 	RoomID        string    `json:"roomID"`
-	InviteID      string    `json:"inviteID"`
 	Username      string    `json:"username"`
 	DisplayName   string    `json:"displayName"`
 	InvitedBy     string    `json:"invitedBy"`
