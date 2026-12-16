@@ -236,7 +236,7 @@ Open **Room Information** for listening statistics, Top DJs/Listeners/Chatters/A
 
 ### Guests
 
-With guests allowed, **Share** also shows each member their own guest link, `/join/guest/<code>`, beside the usual room link, which stays members-only. Anyone who opens the guest link signed in to Navidrome joins as themselves; anyone else picks a name, or gets a random one, and joins as "guest of" that member. Guests hear the room, search the library, add songs (each guest has the same personal queue limit as a member) and chat. They cannot control playback, listen solo, see artwork, or use favorites.
+With guests allowed, **Share** also shows each member their own guest link, `/join/guest/<code>`, beside the usual room link, which stays members-only. Anyone who opens the guest link signed in to Navidrome joins as themselves; anyone else joins straight away as "guest of" that member, under the name that browser used last or a random one. On their first visit a card lets them pick a name and start listening; after that they change it from the round button at the top right. Guests hear the room, search the library, add songs (each guest has the same personal queue limit as a member) and chat. They cannot control playback, listen solo, see artwork, or use favorites.
 
 A guest leaves when:
 

@@ -153,6 +153,21 @@ func (m *SessionManager) AddGuest(guest domain.Guest, folders []int) (string, do
 	return token, session, nil
 }
 
+// RenameGuest changes the display name every session of a guest carries.
+func (m *SessionManager) RenameGuest(guestID, name string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for token, session := range m.sessions {
+		if session.Guest != nil && session.Guest.GuestID == guestID {
+			guest := *session.Guest
+			guest.DisplayName = name
+			session.Guest = &guest
+			session.User.DisplayName = name
+			m.sessions[token] = session
+		}
+	}
+}
+
 // RevokeGuest ends every session of a guest.
 func (m *SessionManager) RevokeGuest(guestID string) {
 	m.mu.Lock()

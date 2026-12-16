@@ -250,11 +250,9 @@ error.eq_unavailable|This browser cannot enable EQ.|此浏览器无法启用均�
 error.request_invalid|Please check the submitted values.|请检查填写的内容。|請檢查填寫的內容。|入力内容を確認してください。|Comprueba los datos introducidos.|Vérifiez les valeurs saisies.|Bitte die Eingaben prüfen.
 guest|Guest|访客|訪客|ゲスト|Invitado|Invité|Gast
 guestOf|Guest of {name}|{name} 的访客|{name} 的訪客|{name} のゲスト|Invitado de {name}|Invité de {name}|Gast von {name}
-guestTitle|Join as a guest|以访客身份加入|以訪客身分加入|ゲストとして参加|Entrar como invitado|Rejoindre en invité|Als Gast beitreten
-guestHint|A member invited you to listen along. No account needed.|有成员邀请你一起听歌，无需账号。|有成員邀請你一起聽歌，無需帳號。|メンバーから招待されました。アカウントは不要です。|Un miembro te invitó a escuchar. No necesitas cuenta.|Un membre vous invite à écouter. Aucun compte requis.|Ein Mitglied hat dich eingeladen. Kein Konto nötig.
 guestName|Your name|你的名字|你的名字|名前|Tu nombre|Votre nom|Dein Name
-guestNameHint|Leave empty for a random name.|留空则随机生成名字。|留空則隨機產生名字。|空欄なら名前を自動で決めます。|Déjalo vacío para un nombre aleatorio.|Laissez vide pour un nom aléatoire.|Leer lassen für einen zufälligen Namen.
-guestJoin|Join|加入|加入|参加|Entrar|Rejoindre|Beitreten
+guestWelcomeTitle|Welcome to {room}|欢迎来到 {room}|歡迎來到 {room}|{room} へようこそ|Bienvenido a {room}|Bienvenue dans {room}|Willkommen in {room}
+guestWelcomeHint|You are listening as a guest of {name}. Keep this name or pick your own; you can change it later from the button at the top right.|你正以 {name} 的访客身份收听。可保留此名字或自己取一个，之后可在右上角按钮中修改。|你正以 {name} 的訪客身分收聽。可保留此名字或自己取一個，之後可在右上角按鈕中修改。|{name} のゲストとして聴いています。この名前のままでも、自分で決めても構いません。あとで右上のボタンから変更できます。|Escuchas como invitado de {name}. Mantén este nombre o elige uno; puedes cambiarlo luego con el botón de arriba a la derecha.|Vous écoutez comme invité de {name}. Gardez ce nom ou choisissez le vôtre ; vous pourrez le changer plus tard avec le bouton en haut à droite.|Du hörst als Gast von {name} zu. Behalte diesen Namen oder wähle einen eigenen; du kannst ihn später über den Knopf oben rechts ändern.
 guestMemberLogin|I have an account|我有账号|我有帳號|アカウントを持っています|Tengo una cuenta|J’ai un compte|Ich habe ein Konto
 guestJoinInstead|Join as a guest|以访客身份加入|以訪客身分加入|ゲストとして参加|Entrar como invitado|Rejoindre comme invité|Als Gast beitreten
 guestLinkTitle|Guest link|访客链接|訪客連結|ゲストリンク|Enlace de invitado|Lien invité|Gastlink

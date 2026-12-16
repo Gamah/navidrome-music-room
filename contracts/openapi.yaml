@@ -381,6 +381,33 @@ paths:
                     type: object
                     additionalProperties: { type: string, format: uri }
         '403': { $ref: '#/components/responses/Error' }
+  /rooms/{room_id}/guest/name:
+    put:
+      operationId: putRoomsRoomIdGuestName
+      tags: [Guests]
+      summary: Change the calling guest's display name
+      description: Guest sessions only. The name follows the same rules as at redemption but may not be empty. Chat messages already sent keep their old name.
+      parameters:
+        - $ref: '#/components/parameters/RoomID'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [displayName]
+              properties:
+                displayName: { type: string, minLength: 1, maxLength: 32 }
+      responses:
+        '200':
+          description: The renamed guest
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Guest' }
+        '400': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
   /rooms/{room_id}/guest/subsonic/{method}:
     get:
       operationId: getRoomsRoomIdGuestSubsonicMethod

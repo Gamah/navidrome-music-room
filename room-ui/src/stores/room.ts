@@ -32,7 +32,7 @@ import type {
   SubsonicSong,
 } from '../types'
 
-type Phase = 'booting' | 'login' | 'guest' | 'lobby' | 'joining' | 'ready' | 'error'
+type Phase = 'booting' | 'login' | 'lobby' | 'joining' | 'ready' | 'error'
 type RoomTab = 'playing' | 'queue' | 'history' | 'catalog' | 'favorites' | 'chat'
 type CatalogSection = 'albums' | 'songs' | 'artists' | 'playlists' | 'favorites'
 type SmartMixKind = 'recent' | 'frequent' | 'random'
@@ -41,6 +41,8 @@ const emptyCatalog = (): CatalogResults => ({ songs: [], albums: [], artists: []
 
 const lyricOffsetStorageKey = 'nmr:lyric-offset:v1'
 const guestNameStorageKey = 'nmr:guest-name:v1'
+// Set once a guest has seen the welcome card, so it does not come back.
+const guestWelcomedStorageKey = 'nmr:guest-welcomed:v1'
 const guestSessionStorageKey = (roomID: string) => `nmr:guest-session:${roomID}`
 export function readGuestName(): string {
   try { return localStorage.getItem(guestNameStorageKey) || '' } catch { return '' }
@@ -315,7 +317,9 @@ export const useRoomStore = defineStore('room', () => {
     // members open the same link their guests do.
     if (roomID.value && readGuestSession() && await resumeGuest()) return
     if (!proof.value) {
-      phase.value = roomID.value && guestLink.value ? 'guest' : 'login'
+      // A guest link joins at once, under the name this browser used last.
+      if (roomID.value && guestLink.value) await joinAsGuest(readGuestName())
+      else phase.value = 'login'
       return
     }
     await enterWithProof(proof.value)
@@ -359,14 +363,20 @@ export const useRoomStore = defineStore('room', () => {
     errorCode.value = ''
     try {
       const displayName = name.trim()
-      const redeemed = await gateway.redeemGuest(roomID.value, guestLink.value, displayName)
-      try { if (displayName) localStorage.setItem(guestNameStorageKey, displayName) } catch { /* Name is only a convenience. */ }
+      let redeemed
+      try {
+        redeemed = await gateway.redeemGuest(roomID.value, guestLink.value, displayName)
+      } catch (cause) {
+        // A remembered name someone else now uses falls back to a generated one.
+        if (!displayName || !(cause instanceof GatewayError) || cause.code !== 'guest_name_taken') throw cause
+        redeemed = await gateway.redeemGuest(roomID.value, guestLink.value, '')
+      }
       const { room: _room, ...guestSession } = redeemed
       session.value = guestSession
       storeGuestSession(guestSession)
       await enterAsGuest()
     } catch (cause) {
-      fail(cause, cause instanceof GatewayError ? cause.code : 'join_failed', 'guest')
+      fail(cause, cause instanceof GatewayError ? cause.code : 'join_failed')
     } finally {
       busy.value = false
     }
@@ -385,6 +395,39 @@ export const useRoomStore = defineStore('room', () => {
     connectRealtime()
     startClocks()
     scheduleSessionRefresh()
+    try { if (!localStorage.getItem(guestWelcomedStorageKey)) guestCard.value = 'welcome' } catch { guestCard.value = 'welcome' }
+  }
+
+  // guestCard is the open guest name card: 'welcome' on a first visit,
+  // 'rename' from the header, '' when closed.
+  const guestCard = ref<'' | 'welcome' | 'rename'>('')
+  function closeGuestCard(): void {
+    if (guestCard.value === 'welcome') {
+      try { localStorage.setItem(guestWelcomedStorageKey, '1') } catch { /* It shows again next visit. */ }
+    }
+    guestCard.value = ''
+  }
+  async function renameGuest(name: string): Promise<boolean> {
+    const displayName = name.trim()
+    if (!gateway || !isGuest.value || !session.value?.guest) return false
+    if (displayName === session.value.guest.displayName) return true
+    try {
+      const guest = await gateway.renameGuest(roomID.value, displayName)
+      session.value = { ...session.value, guest, user: { ...session.value.user, displayName: guest.displayName } }
+      storeGuestSession(session.value)
+      try { localStorage.setItem(guestNameStorageKey, guest.displayName) } catch { /* Name is only a convenience. */ }
+      return true
+    } catch (cause) { failTransient(cause); return false }
+  }
+  // signInInstead ends the guest visit so the person can log in as a member.
+  async function signInInstead(): Promise<void> {
+    guestCard.value = ''
+    try { await gateway?.leave(roomID.value) } catch { /* The guest ends anyway when idle. */ }
+    disconnect()
+    storeGuestSession(null)
+    gateway?.clearSession()
+    session.value = null
+    phase.value = 'login'
   }
 
   async function refreshGuestMedia(): Promise<void> {
@@ -2451,7 +2494,7 @@ export const useRoomStore = defineStore('room', () => {
     favorites, playlists, selectedPlaylist,
     favoritesLoading, room, self, playback, queue, history, members, currentTrack,
     canManage, onlineCount, queueRemaining, deepLink, configure, start, login,
-    isGuest, guestLink, myGuestShareURL, canInviteGuests, joinAsGuest, loadGuestLink, canRemoveGuest, removeGuest, endAllGuests, enterRoom, startSoloFromLobby, openLobby, refreshAvailableRooms,
+    isGuest, guestLink, myGuestShareURL, guestCard, closeGuestCard, renameGuest, signInInstead, canInviteGuests, joinAsGuest, loadGuestLink, canRemoveGuest, removeGuest, endAllGuests, enterRoom, startSoloFromLobby, openLobby, refreshAvailableRooms,
     setListeningMode, adoptCurrentRoomTrackForSolo, cycleSoloRepeatMode, playSoloNow, openSendToTogether, closeSendToTogether, sendToTogether, reportPresence, actOnMemberTrack,
     refreshSnapshot, browseCatalog, searchCatalog, selectCatalogSection, returnToCatalog, loadSongPage, loadRandomLuckySongs,
     openAlbum, openArtist, openAlbumPopover, closeAlbumPopover, openCatalogPlaylist, openSmartMix, queueSmartMix, loadFavorites,

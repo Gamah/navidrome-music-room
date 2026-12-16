@@ -9,7 +9,7 @@ import QueuePanel from './components/QueuePanel.vue'
 import RoomHeader from './components/RoomHeader.vue'
 import RoomLobby from './components/RoomLobby.vue'
 import RoomLogin from './components/RoomLogin.vue'
-import GuestJoin from './components/GuestJoin.vue'
+import GuestCard from './components/GuestCard.vue'
 import ShareDialog from './components/ShareDialog.vue'
 import LanguageSelector from './components/LanguageSelector.vue'
 import RoomInfoDialog from './components/RoomInfoDialog.vue'
@@ -82,7 +82,6 @@ onBeforeUnmount(() => {
 
 <template>
   <RoomLogin v-if="store.phase === 'login'" />
-  <GuestJoin v-else-if="store.phase === 'guest'" />
   <RoomLobby v-else-if="store.phase === 'lobby'" />
   <main v-else-if="store.phase === 'error'" class="state-shell">
     <div class="state-card error-state">
@@ -120,6 +119,7 @@ onBeforeUnmount(() => {
     </nav>
     <ShareDialog :open="shareOpen" @close="shareOpen = false" />
     <RoomInfoDialog />
+    <GuestCard v-if="store.isGuest" />
     <MemberProfileDialog />
     <SendToTogetherDialog />
   </div>

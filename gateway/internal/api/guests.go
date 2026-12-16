@@ -421,6 +421,12 @@ func normalizeGuestName(raw string) (string, error) {
 }
 
 func (s *Server) guestNameAvailable(ctx context.Context, roomID, name string) error {
+	return s.guestNameFree(ctx, roomID, name, "")
+}
+
+// guestNameFree reports whether name is free for a guest, ignoring the guest
+// with exceptGuestID, who may keep their own name.
+func (s *Server) guestNameFree(ctx context.Context, roomID, name, exceptGuestID string) error {
 	members, err := s.store.ListMembers(ctx, roomID)
 	if err != nil {
 		return err
@@ -431,7 +437,7 @@ func (s *Server) guestNameAvailable(ctx context.Context, roomID, name string) er
 		}
 	}
 	for _, guest := range s.guests.inRoom(roomID) {
-		if strings.EqualFold(guest.DisplayName, name) {
+		if guest.GuestID != exceptGuestID && strings.EqualFold(guest.DisplayName, name) {
 			return domain.NewError(409, "guest_name_taken", "A guest already uses this name")
 		}
 	}
@@ -508,6 +514,55 @@ func (s *Server) endInviterGuests(ctx context.Context, roomID, inviter, reason s
 	s.endGuestsWhere(ctx, reason, func(guest domain.Guest) bool {
 		return guest.RoomID == roomID && domain.EqualUsername(guest.InvitedBy, inviter)
 	})
+}
+
+type renameGuestRequest struct {
+	DisplayName string `json:"displayName"`
+}
+
+// renameGuest lets a guest change their own display name. Chat messages
+// already sent keep the name they were sent under.
+func (s *Server) renameGuest(w http.ResponseWriter, r *http.Request) {
+	session, room, _, err := s.requireRoomAccess(r, true)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if session.Guest == nil {
+		writeError(w, domain.NewError(403, "guest_session_required", "Only guests rename themselves here"))
+		return
+	}
+	var input renameGuestRequest
+	if err := decodeJSON(w, r, &input); err != nil {
+		writeError(w, err)
+		return
+	}
+	name, err := normalizeGuestName(input.DisplayName)
+	if err == nil && name == "" {
+		err = domain.NewError(400, "guest_name_invalid", "Guest name must not be empty")
+	}
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.guestNameFree(r.Context(), room.RoomID, name, session.Guest.GuestID); err != nil {
+		writeError(w, err)
+		return
+	}
+	s.guests.mu.Lock()
+	entry, ok := s.guests.guests[session.Guest.GuestID]
+	if ok {
+		entry.guest.DisplayName = name
+	}
+	s.guests.mu.Unlock()
+	if !ok {
+		writeError(w, domain.NewError(403, "guest_ended", "This guest session has ended"))
+		return
+	}
+	s.sessions.RenameGuest(session.Guest.GuestID, name)
+	_ = s.store.Audit(r.Context(), session.Guest.InvitedBy, room.RoomID, "guest.renamed", map[string]string{"guestID": session.Guest.GuestID, "displayName": name})
+	s.broadcastPresence(r, room.RoomID)
+	writeJSON(w, http.StatusOK, entry.guest)
 }
 
 func (s *Server) removeGuest(w http.ResponseWriter, r *http.Request) {

@@ -201,6 +201,16 @@ func TestGuestLifecycle(t *testing.T) {
 	}
 
 	f.expectJSON(t, "GET", roomPath+"/guest-link", guest.SessionToken, nil, 403, nil)
+	// A guest renames themselves; names still may not clash, and only guests use this.
+	f.expectJSON(t, "PUT", roomPath+"/guest/name", guest.SessionToken, map[string]any{"displayName": "Member"}, 409, nil)
+	f.expectJSON(t, "PUT", roomPath+"/guest/name", guest.SessionToken, map[string]any{"displayName": " "}, 400, nil)
+	f.expectJSON(t, "PUT", roomPath+"/guest/name", member, map[string]any{"displayName": "Robin"}, 403, nil)
+	f.expectJSON(t, "PUT", roomPath+"/guest/name", guest.SessionToken, map[string]any{"displayName": "Robin"}, 200, nil)
+	f.expectJSON(t, "GET", roomPath+"/snapshot", guest.SessionToken, nil, 200, &snapshot)
+	if snapshot.Self.DisplayName != "Robin" {
+		t.Fatalf("rename did not reach the guest's own session: %#v", snapshot.Self)
+	}
+	f.expectJSON(t, "PUT", roomPath+"/guest/name", guest.SessionToken, map[string]any{"displayName": "Robin"}, 200, nil)
 	f.expectJSON(t, "POST", roomPath+"/playback", guest.SessionToken, map[string]any{"command": "play", "expectedRevision": 0}, 403, nil)
 	f.expectJSON(t, "POST", roomPath+"/queue/tracks", guest.SessionToken, map[string]any{"track": map[string]any{"id": "track-e2e", "musicFolderID": 1}}, 201, nil)
 	waitFor(t, "guest playlist sync", func() bool { return slices.Contains(f.guestNavidrome.tracks(), "track-e2e") })

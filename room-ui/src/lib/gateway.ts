@@ -4,6 +4,7 @@ import type {
   RoomRankings, RoomStatistics, RoomWish, StickerPack, WishPayload, WishFulfillment,
   GatewayErrorBody,
   GatewaySession,
+  Guest,
   HistoryEntry,
   NavidromeProof,
   PlaybackState,
@@ -78,6 +79,10 @@ export class GatewayClient {
 
   guestLink(roomID: string): Promise<{ guestLink: string; shareURL: string }> {
     return this.request(`/rooms/${encodeURIComponent(roomID)}/guest-link`)
+  }
+
+  renameGuest(roomID: string, displayName: string): Promise<Guest> {
+    return this.request(`/rooms/${encodeURIComponent(roomID)}/guest/name`, { method: 'PUT', body: { displayName } })
   }
 
   removeGuest(roomID: string, guestID: string): Promise<void> {
